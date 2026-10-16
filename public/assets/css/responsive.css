@@ -1,0 +1,113 @@
+/* ========================================================================== */
+/* GLOBAL RESPONSIVE STYLESHEET (1 File untuk Mengatur Semua Ukuran Layar)    */
+/* ========================================================================== */
+
+/* 1. Tablet & Layar Sedang (Lebar Max: 1024px) */
+@media screen and (max-width: 1024px) {
+    .sidebar {
+        width: 70px !important; /* Sidebar otomatis menciut jadi mini */
+    }
+    .sidebar .sidebar-brand h2,
+    .sidebar .sidebar-brand h3,
+    .sidebar .sidebar-profile,
+    .sidebar .nav-text,
+    .sidebar .clock-box,
+    .sidebar .footer-btns {
+        display: none !important;
+    }
+    .sidebar .sidebar-brand img {
+        width: 35px !important;
+        height: 35px !important;
+        margin-top: 15px !important;
+        margin-bottom: 0px !important;
+    }
+    .grid-container {
+        grid-template-columns: repeat(2, 1fr) !important; /* Kartu jadi 2 kolom */
+    }
+}
+
+/* 2. Handphone / Smartphone (Lebar Max: 768px) */
+@media screen and (max-width: 768px) {
+    body {
+        flex-direction: column !important;
+        height: auto !important;
+        overflow: auto !important;
+    }
+    
+    /* Sidebar berubah jadi Header Ringkas di atas HP */
+    .sidebar {
+        width: 100% !important;
+        height: auto !important;
+        flex-direction: row !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        padding: 10px 15px !important;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.1) !important;
+    }
+    
+    .sidebar-header {
+        border-bottom: none !important;
+        padding: 0 !important;
+        flex-direction: row !important;
+        align-items: center !important;
+    }
+
+    .sidebar-brand {
+        flex-direction: row !important;
+        align-items: center !important;
+        gap: 10px !important;
+    }
+
+    .sidebar-brand img {
+        width: 40px !important;
+        height: 40px !important;
+        margin: 0 !important;
+    }
+
+    .sidebar-brand h2 {
+        font-size: 14px !important;
+        display: block !important;
+        text-align: left !important;
+    }
+
+    .sidebar-brand h3,
+    .sidebar-profile,
+    .sidebar-menu,
+    .sidebar-footer,
+    .toggle-btn {
+        display: none !important; /* Sembunyikan elemen sidebar yang memakan tempat di HP */
+    }
+
+    /* Penyesuaian Konten Utama di HP */
+    .main-content {
+        padding: 15px !important;
+        height: auto !important;
+        overflow: visible !important;
+    }
+
+    .top-header-flex {
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 10px !important;
+    }
+
+    .top-header h2 {
+        font-size: 20px !important;
+    }
+
+    /* Grid Kartu jadi 1 kolom penuh ke bawah agar tidak terpotong */
+    .grid-container {
+        grid-template-columns: 1fr !important;
+        gap: 15px !important;
+    }
+
+    .card-modul {
+        padding: 20px 15px !important;
+    }
+
+    /* Animasi Laut menyesuaikan tinggi layar HP */
+    .ocean-scene-container {
+        height: 180px !important;
+        margin-top: 20px !important;
+    }
+}

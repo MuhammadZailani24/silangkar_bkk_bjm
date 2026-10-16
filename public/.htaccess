@@ -1,0 +1,8 @@
+# File: public/.htaccess
+Options -Indexes
+RewriteEngine On
+
+# Jika yang diakses bukan file atau folder nyata, arahkan ke index.php
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ index.php?url=$1 [QSA,L]

@@ -178,8 +178,8 @@ if (session_status() === PHP_SESSION_NONE) {
                 <h3>COP</h3>
                 <p>Certificate of Pratique<br>Klik untuk memilih Wilayah Kerja</p>
                 <div class="wilayah-options">
-                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('COP') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">Dalam Kota</a>
-                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('COP') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">Luar Kota</a>
+                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('COP') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">NON RPL</a>
+                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('COP') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">RPL</a>
                 </div>
             </div>
 
@@ -190,8 +190,8 @@ if (session_status() === PHP_SESSION_NONE) {
                 <h3>PHQC 14+</h3>
                 <p>Port Health Quarantine Clearance<br>Klik untuk memilih Wilayah Kerja</p>
                 <div class="wilayah-options">
-                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('PHQC 14+') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">Dalam Kota</a>
-                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('PHQC 14+') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">Luar Kota</a>
+                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('PHQC 14+') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">NON RPL</a>
+                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('PHQC 14+') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">RPL</a>
                 </div>
             </div>
 
@@ -202,8 +202,8 @@ if (session_status() === PHP_SESSION_NONE) {
                 <h3>SSCEC</h3>
                 <p>Ship Sanitation Control Exemption<br>Klik untuk memilih Wilayah Kerja</p>
                 <div class="wilayah-options">
-                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCEC') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">Dalam Kota</a>
-                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCEC') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">Luar Kota</a>
+                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCEC') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">NON RPL</a>
+                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCEC') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">RPL</a>
                 </div>
             </div>
 
@@ -214,8 +214,8 @@ if (session_status() === PHP_SESSION_NONE) {
                 <h3>SSCC</h3>
                 <p>Ship Sanitation Control Certificate<br>Klik untuk memilih Wilayah Kerja</p>
                 <div class="wilayah-options">
-                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCC') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">Dalam Kota</a>
-                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCC') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">Luar Kota</a>
+                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCC') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">NON RPL</a>
+                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCC') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">RPL</a>
                 </div>
             </div>
 
@@ -226,8 +226,8 @@ if (session_status() === PHP_SESSION_NONE) {
                 <h3>SP3K</h3>
                 <p>Sertifikat Pengawasan Obat & Alat<br>Klik untuk memilih Wilayah Kerja</p>
                 <div class="wilayah-options">
-                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SP3K') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">Dalam Kota</a>
-                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SP3K') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">Luar Kota</a>
+                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SP3K') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">NON RPL</a>
+                    <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SP3K') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">RPL</a>
                 </div>
             </div>
         </div>

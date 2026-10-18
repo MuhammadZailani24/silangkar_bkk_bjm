@@ -60,6 +60,11 @@ if (!empty($reports)) {
             $groupedData[] = $row;
         }
     }
+
+    // Mengurutkan Kategori Pemeriksaan secara otomatis (Dalam Kota "D" di kiri, Luar Kota "L" di Kanan)
+    if (!$subKategori && !empty($groupedData)) {
+        ksort($groupedData);
+    }
 }
 
 $backUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori);
@@ -294,17 +299,21 @@ if ($pegawai) {
             <!-- TAHAP 1: DALAM KOTA / LUAR KOTA DENGAN TOMBOL EXPORT -->
             <div class="grid-nav">
                 <?php if (!empty($groupedData)): ?>
-                    <?php foreach(array_keys($groupedData) as$sub): ?>
+                    <?php foreach(array_keys($groupedData) as$sub_key): ?>
+                        <?php 
+                            // Terapkan penamaan khusus untuk tampilan tanpa mengubah struktur original database URL
+                            $display_sub = str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'],$sub_key); 
+                        ?>
                         <div class="card-wrapper">
-                            <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($sub) ?>" class="card-nav">
+                            <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($sub_key) ?>" class="card-nav">
                                 <span>Kategori Pemeriksaan</span>
-                                <h3>📍 <?= htmlspecialchars($sub) ?></h3>
+                                <h3>📍 <?= htmlspecialchars($display_sub) ?></h3>
                             </a>
                             <div class="export-actions">
-                                <a href="<?= BASE_URL ?>/admin-export?format=pdf&kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($sub) ?>" class="btn-export btn-pdf" target="_blank">
+                                <a href="<?= BASE_URL ?>/admin-export?format=pdf&kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($sub_key) ?>" class="btn-export btn-pdf" target="_blank">
                                     📄 Unduh PDF
                                 </a>
-                                <a href="<?= BASE_URL ?>/admin-export?format=excel&kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($sub) ?>" class="btn-export btn-excel" target="_blank">
+                                <a href="<?= BASE_URL ?>/admin-export?format=excel&kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($sub_key) ?>" class="btn-export btn-excel" target="_blank">
                                     📊 Unduh Excel
                                 </a>
                             </div>
@@ -386,7 +395,7 @@ if ($pegawai) {
                                 <h4 class="doc-title"><?= htmlspecialchars($row->nama_kapal ?: '(Kapal Tanpa Nama)') ?></h4>
                                 <p class="doc-meta">
                                     <strong>Wilayah Kerja:</strong> <?= htmlspecialchars($wilker) ?><br>
-                                    <strong>Sub:</strong> <?= htmlspecialchars($row->sub_kategori) ?><br>
+                                    <strong>Sub:</strong> <?= htmlspecialchars(str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'], $row->sub_kategori)) ?><br>
                                     <strong>Waktu Pemeriksaan:</strong> <?= htmlspecialchars($row->tanggal_pemeriksaan ?? '-') ?> (<?= htmlspecialchars($row->jam_pemeriksaan ?? '-') ?>)
                                 </p>
                                 
@@ -473,7 +482,7 @@ if ($pegawai) {
                 // Menjalankan pencarian setelah 300ms berhenti mengetik
                 debounceTimer = setTimeout(() => {
                     const kategori = '<?= urlencode($kategori) ?>';
-                    const sub = '<?= urlencode($subKategori) ?>';
+                    const sub = '<?= urlencode($subKategori) ?>'; // Mengambil parameter asli dari PHP bukan hasil str_replace
                     const url = `<?= BASE_URL ?>/search-reports-api?kategori=${kategori}&sub=${sub}&keyword=${encodeURIComponent(keyword)}`;
                     
                     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })

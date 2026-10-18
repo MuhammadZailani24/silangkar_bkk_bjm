@@ -23,6 +23,13 @@ if (!empty($id_draft)) {
     $sub = $_GET['sub'] ?? 'Tidak Ada';
 }
 
+// Ubah teks tampilan saja khusus di form input tanpa merubah fungsi/database
+$sub = str_replace(
+    ['Dalam Kota', 'Luar Kota'], 
+    ['NON RPL', 'RPL'], 
+    $sub
+);
+
 // PENYESUAIAN ATURAN KHUSUS SSCC & SSCEC
 if ($kategori === 'SSCC') {
     if ($sub === 'Dalam Kota') {

@@ -21,7 +21,15 @@ class ReportController {
             $id_user = $_SESSION['id_user'];
             $id_wilayah = $_SESSION['id_wilayah'];
             $kategori = trim($_POST['kategori_laporan'] ?? '');
-            $sub_kategori = trim($_POST['sub_kategori'] ?? 'Tidak Ada');
+            
+            // PROTEKSI SUPER KETAT: Memaksa data menjadi format asli database
+            $raw_sub = trim($_POST['sub_kategori'] ?? '');
+            if (strtoupper($raw_sub) === 'RPL' || strtoupper($raw_sub) === 'LUAR KOTA') {
+                $sub_kategori = 'Luar Kota';
+            } else {
+                $sub_kategori = 'Dalam Kota';
+            }
+
             $nama_kapal = trim($_POST['nama_kapal'] ?? '');
             $tanggal = $_POST['tanggal_pemeriksaan'] ?? '';
             $jam = date('H:i'); 
@@ -248,7 +256,6 @@ class ReportController {
                     ];
                 }
             case 'SSCC':
-                // PENAMBAHAN ATURAN KHUSUS SSCC DALAM/LUAR KOTA
                 if ($sub === 'Dalam Kota') {
                     return [
                         'Surat Tugas' => true,
@@ -268,7 +275,7 @@ class ReportController {
                         'Hasil Pemeriksaan' => true,
                         'Berita Acara Pemeriksaan' => true,
                         'Sertifikat SSCC' => true,
-                        'Berkas RPL' => false // Berkas RPL ditambahkan secara opsional
+                        'Berkas RPL' => false 
                     ];
                 }
             case 'SSCEC':
@@ -280,7 +287,7 @@ class ReportController {
                         'Berita Acara Pemeriksaan' => true,
                         'Dokumentasi Kegiatan' => true,
                         'Hasil Pemeriksaan Atau Rekomendasi' => true,
-                        'Sertifikat' => false // Sertifikat opsional, Berkas RPL dihapus
+                        'Sertifikat' => false 
                     ];
                 } else {
                     return [
@@ -289,8 +296,8 @@ class ReportController {
                         'Berita Acara Pemeriksaan' => true,
                         'Dokumentasi Kegiatan' => true,
                         'Hasil Pemeriksaan Atau Rekomendasi' => true,
-                        'Sertifikat' => false, // Sertifikat opsional
-                        'Berkas RPL' => false  // Berkas RPL tetap ada tapi opsional (false) khusus luar kota
+                        'Sertifikat' => false, 
+                        'Berkas RPL' => false  
                     ];
                 }
             case 'SP3K':

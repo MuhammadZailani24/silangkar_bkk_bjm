@@ -23,12 +23,8 @@ if (!empty($id_draft)) {
     $sub = $_GET['sub'] ?? 'Tidak Ada';
 }
 
-// Ubah teks tampilan saja khusus di form input tanpa merubah fungsi/database
-$sub = str_replace(
-    ['Dalam Kota', 'Luar Kota'], 
-    ['NON RPL', 'RPL'], 
-    $sub
-);
+// PERBAIKAN: Gunakan variabel terpisah khusus untuk teks TAMPILAN saja agar input database tidak rusak
+$display_sub = str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'], $sub);
 
 // PENYESUAIAN ATURAN KHUSUS SSCC & SSCEC
 if ($kategori === 'SSCC') {
@@ -128,7 +124,7 @@ if ($kategori === 'SSCC') {
     <div class="container">
         <h2><?= !empty($id_draft) ? 'Lanjutkan Draft:' : 'Form Input Laporan:' ?> <?= htmlspecialchars($kategori) ?> 
             <?php if($sub !== 'Tidak Ada'): ?>
-                <span class="badge-sub"><?= htmlspecialchars($sub) ?></span>
+                <span class="badge-sub"><?= htmlspecialchars($display_sub) ?></span>
             <?php endif; ?>
         </h2>
         <p style="color: #64748b; font-size: 14px; margin-bottom: 25px;">Unggah dokumen pendukung sesuai syarat. Setiap syarat dapat diunggah hingga 10 file sekaligus.</p>
@@ -143,6 +139,8 @@ if ($kategori === 'SSCC') {
         <form action="<?= BASE_URL ?>/process-upload" method="POST" enctype="multipart/form-data">
             <input type="hidden" name="id_draft" value="<?= htmlspecialchars($id_draft) ?>">
             <input type="hidden" name="kategori_laporan" value="<?= htmlspecialchars($kategori) ?>">
+            
+            <!-- PENTING: Input hidden ini menggunakan variabel $sub asli ('Dalam Kota' / 'Luar Kota') agar aman masuk ke database -->
             <input type="hidden" name="sub_kategori" value="<?= htmlspecialchars($sub) ?>">
 
             <div class="form-group">

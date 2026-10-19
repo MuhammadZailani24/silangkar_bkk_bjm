@@ -31,6 +31,11 @@ class AdminController {
             exit;
         }
 
+        // SISTEM AUTO-HEAL: Memperbaiki data lama di database yang kosong/salah menjadi format benar
+        try {
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE sub_kategori NOT IN ('Dalam Kota', 'Luar Kota')");
+        } catch (Exception $e) {}
+
         $kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : 'COP';
         
         $stmt = $pdo->prepare("SELECT rm.*, u.nama_lengkap, w.nama_wilayah 
@@ -79,7 +84,6 @@ class AdminController {
         exit;
     }
 
-    // FUNGSI EKSPOR DIPERBARUI (KOP SURAT & ANTI-TERPOTONG PDF)
     public static function exportReports($pdo) {
         if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
             header("Location: " . BASE_URL . "/login");
@@ -89,6 +93,9 @@ class AdminController {
         $format = isset($_GET['format']) ? trim($_GET['format']) : 'excel';
         $kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : 'COP';
         $sub = isset($_GET['sub']) ? trim($_GET['sub']) : '';
+        
+        // Ubah teks untuk judul laporan ekspor menjadi NON RPL / RPL
+        $display_sub = str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'], $sub);
 
         $stmt = $pdo->prepare("SELECT rm.*, u.nama_lengkap, w.nama_wilayah 
                                FROM reports_master rm 
@@ -112,28 +119,24 @@ class AdminController {
                 $formattedList[] = "<b>" . htmlspecialchars($jenis) . "</b> : " . htmlspecialchars($namaFile);
             }
 
-            // Gunakan <br> biasa untuk PDF, dan tag mso-data-placement agar rapi di 1 sel Excel
             $r['jenis_dan_syarat_html'] = implode('<br>', $formattedList);
             $r['jenis_dan_syarat_excel'] = implode("<br style='mso-data-placement:same-cell;' />", $formattedList);
-            
             $detailedData[] = $r;
         }
 
         if ($format === 'excel') {
             header('Content-Type: application/vnd.ms-excel');
-            header('Content-Disposition: attachment; filename="Rekap_Laporan_' . str_replace(' ', '_', $kategori) . '_' . str_replace(' ', '_', $sub) . '.xls"');
+            header('Content-Disposition: attachment; filename="Rekap_Laporan_' . str_replace(' ', '_', $kategori) . '_' . str_replace(' ', '_', $display_sub) . '.xls"');
             
             echo '<table border="1">';
-            
-            // Kop Surat Khusus Excel
             echo '<tr><td colspan="7" align="center" style="font-size: 16px;"><b>KEMENTERIAN KESEHATAN REPUBLIK INDONESIA</b></td></tr>';
             echo '<tr><td colspan="7" align="center" style="font-size: 18px;"><b>BALAI KEKARANTINAAN KESEHATAN KELAS I BANJARMASIN</b></td></tr>';
             echo '<tr><td colspan="7" align="center">Jl. Belitung Darat No.118A, Belitung Selatan, Kec. Banjarmasin Barat, Kalimantan Selatan</td></tr>';
             echo '<tr><td colspan="7" align="center">Telepon: (0511) 3353948 | Email: balaikarkesbanjarmasin@kemkes.go.id</td></tr>';
-            echo '<tr><td colspan="7"></td></tr>'; // Spasi
+            echo '<tr><td colspan="7"></td></tr>';
             
-            echo '<tr><td colspan="7" align="center" style="font-size: 14px;"><b>REKAPITULASI LAPORAN ' . strtoupper(htmlspecialchars($kategori)) . ' (' . strtoupper(htmlspecialchars($sub)) . ')</b></td></tr>';
-            echo '<tr><td colspan="7"></td></tr>'; // Spasi
+            echo '<tr><td colspan="7" align="center" style="font-size: 14px;"><b>REKAPITULASI LAPORAN ' . strtoupper(htmlspecialchars($kategori)) . ' (' . strtoupper(htmlspecialchars($display_sub)) . ')</b></td></tr>';
+            echo '<tr><td colspan="7"></td></tr>';
 
             echo '<tr style="background-color: #065f46; color: white; font-weight: bold;">';
             echo '<th>No</th>';
@@ -169,45 +172,32 @@ class AdminController {
                 <title>Rekap Laporan ' . htmlspecialchars($kategori) . '</title>
                 <style>
                     body { font-family: "Times New Roman", Times, serif; color: #000; margin: 0; padding: 0; }
-                    
-                    /* KONFIGURASI PRINT AGAR TIDAK TERPOTONG */
                     @media print {
                         @page { size: landscape; margin: 10mm 15mm 15mm 15mm; }
                         body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                        
-                        /* Elemen anti terpotong (Magic Rule) */
                         table.data-table { page-break-inside: auto; }
                         tr { page-break-inside: avoid !important; page-break-after: auto; }
                         td, th { page-break-inside: avoid !important; }
-                        
-                        /* Ulang header tabel di tiap halaman baru */
                         thead { display: table-header-group; }
                         tfoot { display: table-footer-group; }
                     }
-
-                    /* Kop Surat */
                     .kop-surat { width: 100%; border-collapse: collapse; border: none; margin-bottom: 5px; }
                     .kop-surat td { border: none; padding: 0; vertical-align: middle; }
                     .kop-text { text-align: center; line-height: 1.3; }
                     .kop-text h2 { margin: 0; font-size: 18px; font-weight: bold; font-family: Arial, sans-serif; }
                     .kop-text h1 { margin: 3px 0; font-size: 20px; font-weight: bold; font-family: Arial, sans-serif; }
                     .kop-text p { margin: 0; font-size: 12px; font-family: Arial, sans-serif; }
-                    
                     .garis-kop { border-top: 3px solid #000; border-bottom: 1px solid #000; height: 2px; margin-top: 10px; margin-bottom: 20px; }
-                    
-                    /* Tabel Data */
                     .data-table { width: 100%; border-collapse: collapse; font-family: Arial, sans-serif; font-size: 11px; }
                     .data-table th, .data-table td { border: 1px solid #000; padding: 6px 8px; text-align: left; vertical-align: top; }
                     .data-table th { background: #065f46 !important; color: white !important; font-size: 11px; text-align: center; }
-                    
                     .judul-laporan { text-align: center; margin: 0 0 15px 0; font-size: 14px; font-family: Arial, sans-serif; font-weight: bold; }
                 </style>
             </head>
             <body>';
 
-            // Menyiapkan tag logo menggunakan base url (Pastikan logo ada di folder assets/img Anda)
-            $logoKemenkes = BASE_URL . '/assets/img/logo_bkkside2.webp'; // Sesuaikan jika nama filenya beda
-            $logoGaruda = BASE_URL . '/assets/img/logo_karantina.webp'; // Sesuai logo kanan yang Anda punya
+            $logoKemenkes = BASE_URL . '/assets/img/logo_bkkside2.webp';
+            $logoGaruda = BASE_URL . '/assets/img/logo_karantina.webp';
 
             echo '
             <table class="kop-surat">
@@ -229,11 +219,9 @@ class AdminController {
             <div class="garis-kop"></div>
             ';
 
-            echo '<div class="judul-laporan">REKAPITULASI LAPORAN ' . strtoupper(htmlspecialchars($kategori)) . ' (' . strtoupper(htmlspecialchars($sub)) . ')</div>';
+            echo '<div class="judul-laporan">REKAPITULASI LAPORAN ' . strtoupper(htmlspecialchars($kategori)) . ' (' . strtoupper(htmlspecialchars($display_sub)) . ')</div>';
             
             echo '<table class="data-table">';
-            
-            // THEAD akan memastikan header tabel terulang jika data memakan lebih dari 1 halaman
             echo '<thead>
                     <tr>
                         <th width="4%">No</th>
@@ -261,13 +249,9 @@ class AdminController {
             }
             
             echo '</tbody></table>';
-
-            // Script print otomatis yang diberi jeda (timeout) agar logo sempat ter-load sebelum dialog print muncul
             echo '<script>
                     window.onload = function() {
-                        setTimeout(function() {
-                            window.print();
-                        }, 500);
+                        setTimeout(function() { window.print(); }, 500);
                     };
                   </script>
             </body></html>';

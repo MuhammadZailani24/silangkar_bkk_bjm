@@ -23,6 +23,12 @@ class PegawaiController {
 
     public static function history($pdo) {
         self::checkRole();
+        
+        // AUTO-HEAL UNTUK RIWAYAT PEGAWAI
+        try {
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE sub_kategori NOT IN ('Dalam Kota', 'Luar Kota')");
+        } catch (Exception $e) {}
+
         $kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : null;
         $subKategori = isset($_GET['sub']) ? trim($_GET['sub']) : null;
         $wilker = isset($_GET['wilker']) ? trim($_GET['wilker']) : null;
@@ -53,7 +59,7 @@ class PegawaiController {
             ];
 
             foreach ($allReports as $row) {
-                $sub = !empty($row->sub_kategori) ? $row->sub_kategori : 'Lainnya';
+                $sub = !empty($row->sub_kategori) ? $row->sub_kategori : 'Dalam Kota';
                 $w_name = !empty($row->nama_wilayah) ? $row->nama_wilayah : 'Kantor Induk'; 
                 
                 $tgl_acuan = !empty($row->tanggal_pemeriksaan) ? $row->tanggal_pemeriksaan : date('Y-m-d', strtotime($row->waktu_upload));
@@ -81,12 +87,12 @@ class PegawaiController {
                     $groupedData[] = $row;
                 }
             }
+            if (!$subKategori && !empty($groupedData)) { ksort($groupedData); }
         }
 
         require_once __DIR__ . '/../../views/dashboard/pegawai_history.php';
     }
 
-    // FUNGSI BARU: MENANGANI PENCARIAN REAL-TIME VIA AJAX UNTUK PEGAWAI
     public static function searchReportsApi($pdo) {
         if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'pegawai') {
             http_response_code(403);
@@ -116,7 +122,6 @@ class PegawaiController {
         $stmt->execute([$kategori, $sub, $searchParam, $searchParam, $searchParam, $searchParam]);
         $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // Tambahkan info current user id untuk menandai "Milik Anda" di AJAX dropdown
         $current_user_id = $_SESSION['id_user'] ?? 0;
         foreach($results as &$row) {
             $row['is_mine'] = ($row['id_user'] == $current_user_id);
@@ -148,7 +153,7 @@ class PegawaiController {
             $wilayah      = $data->nama_wilayah ?: 'Kantor Induk';
             $nama_kapal   = !empty($data->nama_kapal) ? "\n🚢 *Kapal:* " . $data->nama_kapal : "";
 
-            $pesan = "📢 *LAPORAN PEMERIKSAAN BARU!* 🔔\n\n" .
+            $pesan = "🔔 *LAPORAN PEMERIKSAAN BARU!* 🔔\n\n" .
                      "👤 *Pegawai:* " . $nama_pegawai . "\n" .
                      "📂 *Kategori:* " . $kategori . "\n" .
                      "📍 *Jenis/Sub:* " . $sub_kategori . "\n" .

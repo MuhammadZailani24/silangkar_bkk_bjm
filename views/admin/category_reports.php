@@ -32,7 +32,8 @@ if (!empty($reports)) {
     });
 
     foreach ($reports as $row) {
-        $sub = !empty($row->sub_kategori) ? $row->sub_kategori : 'Lainnya';
+        // Karena database sudah disembuhkan otomatis, langsung ambil nilainya
+        $sub = !empty($row->sub_kategori) ? $row->sub_kategori : 'Dalam Kota';
         $w_name = !empty($row->nama_wilayah) ? $row->nama_wilayah : 'Kantor Induk'; 
         
         $tgl_acuan = !empty($row->tanggal_pemeriksaan) ? $row->tanggal_pemeriksaan : date('Y-m-d', strtotime($row->waktu_upload));
@@ -61,7 +62,6 @@ if (!empty($reports)) {
         }
     }
 
-    // Mengurutkan Kategori Pemeriksaan secara otomatis (Dalam Kota "D" di kiri, Luar Kota "L" di Kanan)
     if (!$subKategori && !empty($groupedData)) {
         ksort($groupedData);
     }
@@ -285,23 +285,22 @@ if ($pegawai) {
             </div>
         </div>
 
-        <!-- MUNCULKAN LIVE SEARCH HANYA SETELAH KATEGORI (DALAM/LUAR KOTA) DIPILIH -->
+        <!-- MUNCULKAN LIVE SEARCH HANYA SETELAH KATEGORI DIPILIH -->
         <?php if ($subKategori): ?>
         <div class="search-container">
             <input type="text" id="realtimeSearch" placeholder="Cari Nama Kapal, Pegawai, atau Tanggal (Cth: TB Berkah atau 2026-10)..." autocomplete="off">
             <div id="searchResults" class="search-dropdown">
-                <!-- Hasil pencarian akan dirender oleh JavaScript secara otomatis di sini -->
             </div>
         </div>
         <?php endif; ?>
 
         <?php if (!$subKategori): ?>
-            <!-- TAHAP 1: DALAM KOTA / LUAR KOTA DENGAN TOMBOL EXPORT -->
+            <!-- TAHAP 1: KATEGORI DENGAN TOMBOL EXPORT -->
             <div class="grid-nav">
                 <?php if (!empty($groupedData)): ?>
                     <?php foreach(array_keys($groupedData) as$sub_key): ?>
                         <?php 
-                            // Terapkan penamaan khusus untuk tampilan tanpa mengubah struktur original database URL
+                            // Terapkan penamaan khusus (RPL / NON RPL) hanya di layar saja
                             $display_sub = str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'],$sub_key); 
                         ?>
                         <div class="card-wrapper">
@@ -459,30 +458,24 @@ if ($pegawai) {
             window.addEventListener('DOMContentLoaded', () => updateDarkModeButton(true));
         }
 
-        // ==========================================
-        // SCRIPT AJAX LIVE SEARCH / AUTOCOMPLETE
-        // ==========================================
         const searchInput = document.getElementById('realtimeSearch');
         const searchResults = document.getElementById('searchResults');
         
         if (searchInput) {
             let debounceTimer;
             
-            // Listen saat admin mengetik
             searchInput.addEventListener('input', function() {
-                clearTimeout(debounceTimer); // Tunda sesaat agar tidak terlalu banyak request ke database
+                clearTimeout(debounceTimer);
                 const keyword = this.value.trim();
                 
-                // Mulai mencari jika teks yang dimasukkan minimal 2 huruf
                 if (keyword.length < 2) {
                     searchResults.classList.remove('show');
                     return;
                 }
                 
-                // Menjalankan pencarian setelah 300ms berhenti mengetik
                 debounceTimer = setTimeout(() => {
                     const kategori = '<?= urlencode($kategori) ?>';
-                    const sub = '<?= urlencode($subKategori) ?>'; // Mengambil parameter asli dari PHP bukan hasil str_replace
+                    const sub = '<?= isset($subKategori) ? urlencode($subKategori) : '' ?>'; 
                     const url = `<?= BASE_URL ?>/search-reports-api?kategori=${kategori}&sub=${sub}&keyword=${encodeURIComponent(keyword)}`;
                     
                     fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
@@ -492,7 +485,6 @@ if ($pegawai) {
                             
                             if (data.length > 0) {
                                 data.forEach(item => {
-                                    // Membuat list hasil klik (a tag) untuk diarahkan ke detail
                                     const a = document.createElement('a');
                                     a.href = `<?= BASE_URL ?>/admin-detail-report?id=${item.id_report}`;
                                     a.className = 'search-item';
@@ -512,7 +504,6 @@ if ($pegawai) {
                                     searchResults.appendChild(a);
                                 });
                             } else {
-                                // Jika tidak ditemukan
                                 searchResults.innerHTML = '<div class="search-empty">Tidak ada laporan yang cocok dengan pencarian Anda.</div>';
                             }
                             
@@ -522,7 +513,6 @@ if ($pegawai) {
                 }, 300); 
             });
 
-            // Menyembunyikan dropdown hasil pencarian jika pengguna mengklik area luar
             document.addEventListener('click', function(e) {
                 if (!searchInput.contains(e.target) && !searchResults.contains(e.target)) {
                     searchResults.classList.remove('show');

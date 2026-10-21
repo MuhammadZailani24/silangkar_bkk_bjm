@@ -4,6 +4,7 @@ require_once __DIR__ . '/../Models/Report.php';
 require_once __DIR__ . '/../Models/User.php';
 require_once __DIR__ . '/../Models/AdminDocument.php';
 require_once __DIR__ . '/../Helpers/BackupHelper.php';
+require_once __DIR__ . '/ReportController.php';
 
 class AdminController {
 
@@ -11,6 +12,13 @@ class AdminController {
         if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
             header("Location: " . BASE_URL . "/login");
             exit;
+        }
+
+        // OTOMATISASI PENAMBAHAN KOLOM UNTUK MELACAK DRAFT PENUGASAN ADMIN
+        try {
+            $pdo->exec("ALTER TABLE reports_master ADD COLUMN is_penugasan TINYINT(1) DEFAULT 0");
+        } catch (Exception $e) {
+            // Abaikan jika kolom sudah ada
         }
 
         BackupHelper::runAutomaticBackup($pdo);
@@ -22,7 +30,64 @@ class AdminController {
             $admin_notifications = $stmtNotif->fetchAll();
         }
 
+        $wilayahStmt = $pdo->query("SELECT * FROM wilayah_kerja ORDER BY nama_wilayah ASC");
+        $wilayahList = $wilayahStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        // MENGAMBIL DRAFT YANG DIBUAT OLEH ADMIN YANG SEDANG LOGIN (hanya untuk preview singkat di dashboard, opsional)
+        $admin_drafts = [];
+        if (isset($_SESSION['id_user'])) {
+            $stmtDrafts = $pdo->prepare("
+                SELECT rm.*, w.nama_wilayah 
+                FROM reports_master rm 
+                LEFT JOIN wilayah_kerja w ON rm.id_wilayah = w.id_wilayah 
+                WHERE rm.id_user = ? AND rm.status = 'draft' 
+                ORDER BY rm.waktu_upload DESC
+            ");
+            $stmtDrafts->execute([$_SESSION['id_user']]);
+            $admin_drafts = $stmtDrafts->fetchAll(PDO::FETCH_OBJ);
+        }
+
         require_once __DIR__ . '/../../views/admin/dashboard.php';
+    }
+
+    public static function createDraftTask($pdo) {
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_SESSION['role']) && strtolower($_SESSION['role']) === 'admin') {
+            $id_wilayah = intval($_POST['id_wilayah']);
+            $kategori = trim($_POST['kategori_laporan']);
+            $sub_kategori = trim($_POST['sub_kategori']);
+            $nama_kapal = trim($_POST['nama_kapal']);
+            $tanggal = date('Y-m-d'); 
+            $id_user = $_SESSION['id_user']; 
+
+            $id_report = Report::createMaster($pdo, $id_user, $id_wilayah, $kategori, $sub_kategori, $nama_kapal, $tanggal, 'draft');
+
+            // Tandai bahwa ini adalah penugasan murni dari admin
+            $pdo->prepare("UPDATE reports_master SET is_penugasan = 1 WHERE id_report = ?")->execute([$id_report]);
+
+            $_SESSION['success'] = "Draft Penugasan berhasil dikirim ke Wilayah Kerja tersebut!";
+            header("Location: " . BASE_URL . "/admin-all-drafts");
+            exit;
+        }
+    }
+
+    public static function allDrafts($pdo) {
+        if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
+            header("Location: " . BASE_URL . "/login");
+            exit;
+        }
+
+        // Ambil semua laporan yang berstatus penugasan admin (baik sudah selesai atau masih draft)
+        $stmt = $pdo->query("
+            SELECT rm.*, w.nama_wilayah, u.nama_lengkap 
+            FROM reports_master rm 
+            LEFT JOIN wilayah_kerja w ON rm.id_wilayah = w.id_wilayah 
+            LEFT JOIN users u ON rm.id_user = u.id_user
+            WHERE rm.is_penugasan = 1 
+            ORDER BY rm.waktu_upload DESC
+        ");
+        $all_drafts = $stmt->fetchAll(PDO::FETCH_OBJ);
+
+        require_once __DIR__ . '/../../views/admin/all_drafts.php';
     }
 
     public static function categoryReports($pdo) {
@@ -31,7 +96,6 @@ class AdminController {
             exit;
         }
 
-        // SISTEM AUTO-HEAL: Memperbaiki data lama di database yang kosong/salah menjadi format benar
         try {
             $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE sub_kategori NOT IN ('Dalam Kota', 'Luar Kota')");
         } catch (Exception $e) {}
@@ -46,6 +110,9 @@ class AdminController {
                                ORDER BY rm.tanggal_pemeriksaan DESC, rm.waktu_upload DESC");
         $stmt->execute([$kategori]);
         $reports = $stmt->fetchAll();
+
+        $wilayahStmt = $pdo->query("SELECT * FROM wilayah_kerja ORDER BY nama_wilayah ASC");
+        $wilayahList = $wilayahStmt->fetchAll(PDO::FETCH_ASSOC);
 
         require_once __DIR__ . '/../../views/admin/category_reports.php';
     }
@@ -93,17 +160,71 @@ class AdminController {
         $format = isset($_GET['format']) ? trim($_GET['format']) : 'excel';
         $kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : 'COP';
         $sub = isset($_GET['sub']) ? trim($_GET['sub']) : '';
+        $id_wilayah = isset($_GET['id_wilayah']) ? trim($_GET['id_wilayah']) : '';
         
-        // Ubah teks untuk judul laporan ekspor menjadi NON RPL / RPL
         $display_sub = str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'], $sub);
 
-        $stmt = $pdo->prepare("SELECT rm.*, u.nama_lengkap, w.nama_wilayah 
-                               FROM reports_master rm 
-                               JOIN users u ON rm.id_user = u.id_user 
-                               LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah 
-                               WHERE rm.kategori_laporan = ? AND rm.sub_kategori = ? AND rm.status = 'selesai' 
-                               ORDER BY rm.tanggal_pemeriksaan DESC, rm.waktu_upload DESC");
-        $stmt->execute([$kategori, $sub]);
+        $rules = [];
+        if ($kategori === 'SSCC') {
+            if ($sub === 'Dalam Kota') {
+                $rules = [
+                    'Surat Tugas' => true, 'Permohonan Agen' => true, 'SPK' => true, 
+                    'Dokumentasi' => true, 'Hasil Pemeriksaan' => true, 
+                    'Berita Acara Pemeriksaan' => true, 'Sertifikat SSCC' => true
+                ];
+            } else {
+                $rules = [
+                    'Surat Tugas' => true, 'Permohonan Agen' => true, 'SPK' => true, 
+                    'Dokumentasi' => true, 'Hasil Pemeriksaan' => true, 
+                    'Berita Acara Pemeriksaan' => true, 'Sertifikat SSCC' => true, 
+                    'Berkas RPL' => false
+                ];
+            }
+        } elseif ($kategori === 'SSCEC') {
+            if ($sub === 'Dalam Kota') {
+                $rules = [
+                    'Permohonan Agen' => true, 'Surat Tugas' => true, 
+                    'Berita Acara Pemeriksaan' => true, 'Dokumentasi Kegiatan' => true, 
+                    'Hasil Pemeriksaan Atau Rekomendasi' => true, 'Sertifikat' => false
+                ];
+            } else {
+                $rules = [
+                    'Permohonan Agen' => true, 'Surat Tugas' => true, 
+                    'Berita Acara Pemeriksaan' => true, 'Dokumentasi Kegiatan' => true, 
+                    'Hasil Pemeriksaan Atau Rekomendasi' => true, 'Sertifikat' => false, 
+                    'Berkas RPL' => false
+                ];
+            }
+        } else {
+            if (class_exists('ReportController') && method_exists('ReportController', 'getRules')) {
+                $rules = ReportController::getRules($kategori, $sub);
+            } else {
+                $rules = [
+                    'Surat Tugas' => true, 'Permohonan Agen' => true, 
+                    'Berita Acara Pemeriksaan' => true, 'Dokumentasi Kegiatan' => true, 
+                    'Hasil Pemeriksaan Atau Rekomendasi' => true
+                ];
+                if (strtolower($sub) === 'luar kota') $rules['Berkas RPL'] = false;
+            }
+        }
+
+        $sql = "SELECT rm.*, u.nama_lengkap, w.nama_wilayah 
+                FROM reports_master rm 
+                JOIN users u ON rm.id_user = u.id_user 
+                LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah 
+                WHERE rm.kategori_laporan = ? AND rm.sub_kategori = ? 
+                AND rm.status IN ('selesai', 'draft')";
+        
+        $params = [$kategori, $sub];
+
+        if (!empty($id_wilayah)) {
+            $sql .= " AND rm.id_wilayah = ?";
+            $params[] = $id_wilayah;
+        }
+        $sql .= " ORDER BY rm.tanggal_pemeriksaan DESC, rm.waktu_upload DESC";
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
         $reports = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $detailedData = [];
@@ -112,15 +233,38 @@ class AdminController {
             $stmtFiles->execute([$r['id_report']]);
             $files = $stmtFiles->fetchAll(PDO::FETCH_ASSOC);
             
-            $formattedList = [];
+            $uploaded = [];
             foreach ($files as $f) {
-                $jenis = trim($f['jenis_syarat']);
-                $namaFile = trim($f['nama_file_asli']);
-                $formattedList[] = "<b>" . htmlspecialchars($jenis) . "</b> : " . htmlspecialchars($namaFile);
+                $uploaded[trim($f['jenis_syarat'])] = trim($f['nama_file_asli']);
             }
 
-            $r['jenis_dan_syarat_html'] = implode('<br>', $formattedList);
-            $r['jenis_dan_syarat_excel'] = implode("<br style='mso-data-placement:same-cell;' />", $formattedList);
+            $formattedListHtml = [];
+            $formattedListExcel = [];
+            
+            foreach ($rules as $syarat => $is_wajib) {
+                $syarat = trim($syarat);
+                if (isset($uploaded[$syarat])) {
+                    $formattedListHtml[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars($uploaded[$syarat]);
+                    $formattedListExcel[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars($uploaded[$syarat]);
+                    unset($uploaded[$syarat]); 
+                } else {
+                    if ($r['status'] === 'draft' || $is_wajib) {
+                        $teks_status = $is_wajib ? "- (Belum Diunggah)" : "- (Opsional, Belum Diunggah)";
+                        $warna = $is_wajib ? "#dc2626" : "#f59e0b"; 
+
+                        $formattedListHtml[] = "<b>" . htmlspecialchars($syarat) . "</b> : <span style='color:{$warna}; font-weight:bold;'>" . $teks_status . "</span>";
+                        $formattedListExcel[] = "<b>" . htmlspecialchars($syarat) . "</b> : <font color='{$warna}'><b>" . $teks_status . "</b></font>";
+                    }
+                }
+            }
+            
+            foreach ($uploaded as $syarat => $namaFile) {
+                $formattedListHtml[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars($namaFile);
+                $formattedListExcel[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars($namaFile);
+            }
+
+            $r['jenis_dan_syarat_html'] = implode('<br>', $formattedListHtml);
+            $r['jenis_dan_syarat_excel'] = implode("<br style='mso-data-placement:same-cell;' />", $formattedListExcel);
             $detailedData[] = $r;
         }
 
@@ -129,14 +273,14 @@ class AdminController {
             header('Content-Disposition: attachment; filename="Rekap_Laporan_' . str_replace(' ', '_', $kategori) . '_' . str_replace(' ', '_', $display_sub) . '.xls"');
             
             echo '<table border="1">';
-            echo '<tr><td colspan="7" align="center" style="font-size: 16px;"><b>KEMENTERIAN KESEHATAN REPUBLIK INDONESIA</b></td></tr>';
-            echo '<tr><td colspan="7" align="center" style="font-size: 18px;"><b>BALAI KEKARANTINAAN KESEHATAN KELAS I BANJARMASIN</b></td></tr>';
-            echo '<tr><td colspan="7" align="center">Jl. Belitung Darat No.118A, Belitung Selatan, Kec. Banjarmasin Barat, Kalimantan Selatan</td></tr>';
-            echo '<tr><td colspan="7" align="center">Telepon: (0511) 3353948 | Email: balaikarkesbanjarmasin@kemkes.go.id</td></tr>';
-            echo '<tr><td colspan="7"></td></tr>';
+            echo '<tr><td colspan="8" align="center" style="font-size: 16px;"><b>KEMENTERIAN KESEHATAN REPUBLIK INDONESIA</b></td></tr>';
+            echo '<tr><td colspan="8" align="center" style="font-size: 18px;"><b>BALAI KEKARANTINAAN KESEHATAN KELAS I BANJARMASIN</b></td></tr>';
+            echo '<tr><td colspan="8" align="center">Jl. Belitung Darat No.118A, Belitung Selatan, Kec. Banjarmasin Barat, Kalimantan Selatan</td></tr>';
+            echo '<tr><td colspan="8" align="center">Telepon: (0511) 3353948 | Email: balaikarkesbanjarmasin@kemkes.go.id</td></tr>';
+            echo '<tr><td colspan="8"></td></tr>';
             
-            echo '<tr><td colspan="7" align="center" style="font-size: 14px;"><b>REKAPITULASI LAPORAN ' . strtoupper(htmlspecialchars($kategori)) . ' (' . strtoupper(htmlspecialchars($display_sub)) . ')</b></td></tr>';
-            echo '<tr><td colspan="7"></td></tr>';
+            echo '<tr><td colspan="8" align="center" style="font-size: 14px;"><b>REKAPITULASI LAPORAN ' . strtoupper(htmlspecialchars($kategori)) . ' (' . strtoupper(htmlspecialchars($display_sub)) . ')</b></td></tr>';
+            echo '<tr><td colspan="8"></td></tr>';
 
             echo '<tr style="background-color: #065f46; color: white; font-weight: bold;">';
             echo '<th>No</th>';
@@ -144,18 +288,23 @@ class AdminController {
             echo '<th>Wilayah Kerja</th>';
             echo '<th>Pegawai Pengunggah</th>';
             echo '<th>Tanggal Pemeriksaan</th>';
-            echo '<th>Waktu Upload Sistem</th>';
+            echo '<th>Status Laporan</th>'; 
+            echo '<th>Waktu Terakhir Disimpan</th>';
             echo '<th>Jenis & Syarat (Berkas Diunggah)</th>';
             echo '</tr>';
 
             $no = 1;
             foreach ($detailedData as $row) {
+                $statusExcel = ($row['status'] === 'draft') ? 'DRAFT (Belum Selesai)' : 'SELESAI';
+                $color = ($row['status'] === 'draft') ? 'color: red;' : 'color: green;';
+
                 echo '<tr>';
                 echo '<td align="center" valign="top">' . $no++ . '</td>';
-                echo '<td valign="top"><b>' . htmlspecialchars($row['nama_kapal'] ?? '-') . '</b></td>';
+                echo '<td valign="top"><b>' . htmlspecialchars($row['nama_kapal'] ?: '(Nama Kapal Kosong)') . '</b></td>';
                 echo '<td valign="top">' . htmlspecialchars($row['nama_wilayah'] ?? 'Kantor Induk') . '</td>';
                 echo '<td valign="top">' . htmlspecialchars($row['nama_lengkap']) . '</td>';
                 echo '<td align="center" valign="top">' . htmlspecialchars($row['tanggal_pemeriksaan'] ?? '-') . '</td>';
+                echo '<td align="center" valign="top" style="font-weight:bold; ' . $color . '">' . $statusExcel . '</td>';
                 echo '<td valign="top">' . htmlspecialchars($row['waktu_upload']) . '</td>';
                 echo '<td valign="top">' . $row['jenis_dan_syarat_excel'] . '</td>';
                 echo '</tr>';
@@ -224,11 +373,12 @@ class AdminController {
             echo '<table class="data-table">';
             echo '<thead>
                     <tr>
-                        <th width="4%">No</th>
-                        <th width="16%">Nama Kapal</th>
-                        <th width="12%">Wilayah Kerja</th>
-                        <th width="15%">Pegawai</th>
-                        <th width="10%">Tgl Periksa</th>
+                        <th width="3%">No</th>
+                        <th width="14%">Nama Kapal</th>
+                        <th width="11%">Wilayah Kerja</th>
+                        <th width="12%">Pegawai</th>
+                        <th width="9%">Tgl Periksa</th>
+                        <th width="8%">Status</th>
                         <th width="10%">Waktu Upload</th>
                         <th width="33%">Jenis & Syarat (Berkas Diunggah)</th>
                     </tr>
@@ -237,12 +387,17 @@ class AdminController {
 
             $no = 1;
             foreach ($detailedData as $row) {
+                $statusHtml = ($row['status'] === 'draft') 
+                            ? '<span style="color:#dc2626; font-weight:bold;">DRAFT</span>' 
+                            : '<span style="color:green; font-weight:bold;">SELESAI</span>';
+
                 echo '<tr>';
                 echo '<td align="center">' . $no++ . '</td>';
-                echo '<td><b>' . htmlspecialchars($row['nama_kapal'] ?? '-') . '</b></td>';
+                echo '<td><b>' . htmlspecialchars($row['nama_kapal'] ?: '(Kosong)') . '</b></td>';
                 echo '<td>' . htmlspecialchars($row['nama_wilayah'] ?? 'Kantor Induk') . '</td>';
                 echo '<td>' . htmlspecialchars($row['nama_lengkap']) . '</td>';
                 echo '<td align="center">' . htmlspecialchars($row['tanggal_pemeriksaan'] ?? '-') . '</td>';
+                echo '<td align="center">' . $statusHtml . '</td>';
                 echo '<td align="center">' . htmlspecialchars($row['waktu_upload']) . '</td>';
                 echo '<td style="line-height: 1.5;">' . $row['jenis_dan_syarat_html'] . '</td>';
                 echo '</tr>';
@@ -266,16 +421,27 @@ class AdminController {
         }
         $id_report = isset($_GET['id']) ? intval($_GET['id']) : 0;
         $report = Report::getById($pdo, $id_report);
+        
         if (!$report) {
             $_SESSION['error'] = "Laporan tidak ditemukan.";
             header("Location: " . BASE_URL . "/dashboard-admin");
             exit;
         }
+
+        $files = Report::getFilesByReportId($pdo, $id_report);
+
+        // PERUBAHAN: Jika status masih draft dan belum ada file/berkas yang diunggah oleh user
+        if ($report->status === 'draft' && empty($files)) {
+            $_SESSION['error'] = "Draft penugasan ini belum diisi atau belum diunggah berkasnya oleh pegawai.";
+            header("Location: " . BASE_URL . "/admin-all-drafts");
+            exit;
+        }
+
         if (isset($_SESSION['id_user'])) {
             $stmtClear = $pdo->prepare("UPDATE notifications SET status = 'read' WHERE id_user = ? AND id_report = ?");
             $stmtClear->execute([$_SESSION['id_user'], $id_report]);
         }
-        $files = Report::getFilesByReportId($pdo, $id_report);
+        
         require_once __DIR__ . '/../../views/admin/detail_report.php';
     }
 
@@ -321,7 +487,7 @@ class AdminController {
         $pdo->prepare("DELETE FROM report_files WHERE id_report = ?")->execute([$id_report]);
         $pdo->prepare("DELETE FROM reports_master WHERE id_report = ?")->execute([$id_report]);
         $_SESSION['success'] = "Laporan berhasil dihapus sepenuhnya oleh admin.";
-        header("Location: " . BASE_URL . "/dashboard-admin");
+        header("Location: " . BASE_URL . "/admin-all-drafts");
         exit;
     }
 
@@ -334,6 +500,7 @@ class AdminController {
             $id_file = isset($_POST['id_file']) ? intval($_POST['id_file']) : 0;
             $id_report = isset($_POST['id_report']) ? intval($_POST['id_report']) : 0;
             $alasan = trim($_POST['alasan_hapus'] ?? 'Terdapat kesalahan pada berkas ini, silakan unggah ulang.');
+            
             $stmt = $pdo->prepare("SELECT rf.*, rm.id_user, rm.kategori_laporan, rm.sub_kategori FROM report_files rf JOIN reports_master rm ON rf.id_report = rm.id_report WHERE rf.id_file = ?");
             $stmt->execute([$id_file]);
             $fileData = $stmt->fetch();
@@ -344,11 +511,13 @@ class AdminController {
                 $kategori = $fileData->kategori_laporan;
                 $jenis_syarat = $fileData->jenis_syarat ?? 'Berkas Dokumen';
                 $filePath = __DIR__ . '/../../public/uploads/reports/' . $fileData->nama_file_sistem;
+                
                 if (file_exists($filePath)) {
                     unlink($filePath);
                 }
                 $del = $pdo->prepare("DELETE FROM report_files WHERE id_file = ?");
                 $del->execute([$id_file]);
+                
                 $pesan_notif = "Berkas [$jenis_syarat] ($nama_file) pada laporan $kategori telah dihapus oleh Admin. Alasan: $alasan";
                 $stmtNotif = $pdo->prepare("INSERT INTO notifications (id_user, id_report, pesan, status) VALUES (?, ?, ?, 'unread')");
                 $stmtNotif->execute([$id_user, $id_report, $pesan_notif]);
@@ -408,7 +577,9 @@ class AdminController {
                 $fileSize = $_FILES['doc_file']['size'];
                 $fileExt = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
                 $targetDir = __DIR__ . '/../../public/uploads/admin_docs/';
+                
                 if (!is_dir($targetDir)) { mkdir($targetDir, 0777, true); }
+                
                 $newSystemName = uniqid('DOC_', true) . '.' . $fileExt;
                 if (move_uploaded_file($fileTmp, $targetDir . $newSystemName)) {
                     AdminDocument::create($pdo, $jenis, $fileName, $newSystemName, $fileSize);

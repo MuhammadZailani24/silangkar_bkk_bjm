@@ -12,8 +12,7 @@ class ReportController {
         $date = date('d', $timestamp);
         $monthName = $months[(int)date('m', $timestamp)];
         $year = date('Y', $timestamp);
-        $time = date('H:i', $timestamp);
-        return "$dayName, $date $monthName $year - $time WITA";
+        return "$dayName, $date $monthName $year";
     }
 
     public static function store($pdo) {
@@ -22,7 +21,6 @@ class ReportController {
             $id_wilayah = $_SESSION['id_wilayah'];
             $kategori = trim($_POST['kategori_laporan'] ?? '');
             
-            // PROTEKSI SUPER KETAT: Memaksa data menjadi format asli database
             $raw_sub = trim($_POST['sub_kategori'] ?? '');
             if (strtoupper($raw_sub) === 'RPL' || strtoupper($raw_sub) === 'LUAR KOTA') {
                 $sub_kategori = 'Luar Kota';
@@ -32,7 +30,6 @@ class ReportController {
 
             $nama_kapal = trim($_POST['nama_kapal'] ?? '');
             $tanggal = $_POST['tanggal_pemeriksaan'] ?? '';
-            $jam = date('H:i'); 
             
             $action = $_POST['action'] ?? 'submit';
             $id_draft = $_POST['id_draft'] ?? '';
@@ -75,7 +72,7 @@ class ReportController {
                 $id_report = Report::createMaster($pdo, $id_user, $id_wilayah, $kategori, $sub_kategori, $nama_kapal, $tanggal, $status_simpan);
             } else {
                 $id_report = $id_draft;
-                Report::updateMaster($pdo, $id_report, $nama_kapal, $tanggal, $status_simpan);
+                Report::updateMaster($pdo, $id_report, $id_user, $nama_kapal, $tanggal, $status_simpan);
             }
 
             $targetDir = __DIR__ . '/../../public/uploads/reports/';
@@ -108,7 +105,7 @@ class ReportController {
             }
 
             if ($action === 'draft') {
-                $_SESSION['success'] = "Laporan berhasil disimpan ke Draft!";
+                $_SESSION['success'] = "Laporan berhasil disimpan ke Draft Wilayah Kerja Anda!";
             } else {
                 $_SESSION['success'] = "Laporan berhasil diunggah!";
             }
@@ -125,13 +122,11 @@ class ReportController {
         }
         $id_report = isset($_GET['id']) ? intval($_GET['id']) : 0;
         $report = Report::getById($pdo, $id_report);
-        
         if (!$report) {
             $_SESSION['error'] = "Laporan tidak ditemukan.";
             header("Location: " . BASE_URL . "/dashboard-pegawai");
             exit;
         }
-        
         $files = Report::getFilesByReportId($pdo, $id_report);
         require_once __DIR__ . '/../../views/reports/detail.php';
     }
@@ -140,11 +135,14 @@ class ReportController {
         if (isset($_SESSION['id_user'])) {
             $id_report = isset($_GET['id']) ? intval($_GET['id']) : 0;
             $id_user = $_SESSION['id_user'];
-            if (Report::deleteReportByOwner($pdo, $id_report, $id_user)) {
-                $_SESSION['success'] = "Laporan beserta seluruh berkas berhasil dihapus.";
+            
+            // Validasi: Gunakan deleteDraftByOwner agar hanya pembuat asli / pemilik draft yang bisa menghapus
+            if (Report::deleteDraftByOwner($pdo, $id_report, $id_user)) {
+                $_SESSION['success'] = "Draft berhasil dihapus.";
             } else {
-                $_SESSION['error'] = "Gagal menghapus laporan.";
+                $_SESSION['error'] = "Gagal menghapus draft. Draft penugasan dari admin atau milik pegawai lain tidak dapat Anda hapus.";
             }
+            
             header("Location: " . BASE_URL . "/dashboard-pegawai");
             exit;
         }
@@ -157,7 +155,14 @@ class ReportController {
             $id_user = $_SESSION['id_user'];
             $from = $_GET['from'] ?? '';
 
-            if (Report::deleteSingleFile($pdo, $id_file, $id_user)) {
+            $stmtCek = $pdo->prepare("SELECT rf.*, rm.id_wilayah FROM report_files rf JOIN reports_master rm ON rf.id_report = rm.id_report WHERE rf.id_file = ?");
+            $stmtCek->execute([$id_file]);
+            $fileData = $stmtCek->fetch();
+
+            if ($fileData && $fileData->id_wilayah == $_SESSION['id_wilayah']) {
+                $filePath = __DIR__ . '/../../public/uploads/reports/' . $fileData->nama_file_sistem;
+                if(file_exists($filePath)) unlink($filePath);
+                $pdo->prepare("DELETE FROM report_files WHERE id_file = ?")->execute([$id_file]);
                 $_SESSION['success'] = "Berkas berhasil dihapus.";
             } else {
                 $_SESSION['error'] = "Gagal menghapus berkas.";

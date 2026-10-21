@@ -19,6 +19,10 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Panel Admin - SILANGKAR</title>
+    
+    <!-- Favicon -->
+    <!--<link rel="icon" type="image/webp" href="<?= BASE_URL ?>/assets/img/logo_bkkside2.webp">  -->
+
     <style>
         * { box-sizing: border-box; }
         body { background-color: #f4f9f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; display: flex; min-height: 100vh; overflow-x: hidden; transition: background 0.3s ease, color 0.3s ease; }
@@ -256,6 +260,52 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
             <?php endforeach; ?>
         <?php endif; ?>
 
+        <!-- ============================================== -->
+        <!-- TOMBOL TAMBAH DRAFT PENUGASAN (PENTING)        -->
+        <!-- ============================================== -->
+        <!-- ============================================== -->
+        <!-- TOMBOL TAMBAH DRAFT & LIHAT SEMUA DRAFT        -->
+        <!-- ============================================== -->
+        <div style="margin-bottom: 30px; display: flex; gap: 15px; flex-wrap: wrap;">
+            <button onclick="document.getElementById('draftModal').style.display='flex'" style="background: #f59e0b; color: white; padding: 12px 20px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 14px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); transition: 0.3s;">
+                ➕ Buat Draft Penugasan (Lempar ke Wilker)
+            </button>
+            
+            <a href="<?= BASE_URL ?>/admin-all-drafts" style="background: #0284c7; color: white; padding: 12px 20px; border: none; border-radius: 8px; font-weight: bold; text-decoration: none; font-size: 14px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); transition: 0.3s; display: inline-flex; align-items: center;">
+                🗂️ Lihat Seluruh Riwayat Penugasan Saya
+            </a>
+        </div>
+
+        <!-- KOTAK DRAFT PENUGASAN YANG DIBUAT ADMIN -->
+        <?php if (!empty($admin_drafts)): ?>
+        <div style="background: #fffbeb; border-left: 5px solid #f59e0b; padding: 20px; border-radius: 12px; margin-bottom: 30px; box-shadow: 0 4px 15px rgba(0,0,0,0.04);">
+            <h3 style="color: #b45309; margin-top: 0; display: flex; align-items: center; gap: 8px; font-size: 18px;">
+                📝 Draft Penugasan yang Anda Buat (Menunggu Wilayah Kerja)
+            </h3>
+            <p style="color: #92400e; font-size: 14px; margin-bottom: 15px;">Daftar draft penugasan yang telah Anda kirimkan ke Wilayah Kerja. Anda dapat melihat isi/berkas yang masuk atau menghapusnya:</p>
+            
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px;">
+                <?php foreach($admin_drafts as $draft): ?>
+                <div style="background: white; border: 1px solid #fde68a; padding: 18px; border-radius: 8px; position: relative;">
+                    <span style="background: #fef3c7; color: #d97706; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: bold;"><?= htmlspecialchars($draft->kategori_laporan) ?> - <?= htmlspecialchars($draft->sub_kategori) ?></span>
+                    
+                    <h4 style="margin: 12px 0 5px 0; color: #1e293b; font-size: 16px;"><?= htmlspecialchars($draft->nama_kapal ?: '(Nama Kapal Belum Diisi)') ?></h4>
+                    
+                    <div style="font-size: 12px; color: #64748b; margin-bottom: 15px; background: #f8fafc; padding: 8px; border-radius: 6px; border: 1px dashed #cbd5e1;">
+                        <span style="display:block; margin-bottom: 4px;">🏢 <strong>Wilayah Tujuan:</strong> <?= htmlspecialchars($draft->nama_wilayah ?? 'Kantor Induk') ?></span>
+                        <span style="display:block;">⏰ Dibuat: <?= htmlspecialchars($draft->waktu_upload) ?></span>
+                    </div>
+                    
+                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                        <a href="<?= BASE_URL ?>/admin-detail-report?id=<?= $draft->id_report ?>" style="background: #0284c7; color: white; text-decoration: none; padding: 8px 12px; border-radius: 6px; font-size: 13px; font-weight: bold; display: inline-block; text-align: center; flex: 1;">👁️ Lihat Isi Draft</a>
+                        <a href="<?= BASE_URL ?>/admin-delete-report?id=<?= $draft->id_report ?>" onclick="return confirm('Yakin ingin menghapus draft penugasan ini?');" style="background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; text-decoration: none; padding: 8px 12px; border-radius: 6px; font-size: 13px; font-weight: bold; display: inline-block; text-align: center;">🗑️ Hapus</a>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <?php endif; ?>
+
         <h3 class="section-title">Modul Laporan Pemeriksaan</h3>
         <div class="grid-container">
             <a href="<?= BASE_URL ?>/admin-category?kategori=<?= urlencode('COP') ?>" class="card-modul" style="border-top-color: #0284c7; --hover-bg: #e0f2fe;">
@@ -312,6 +362,55 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
         </div>
     </div>
 
+    <!-- ============================================== -->
+    <!-- MODAL DRAFT ADMIN (PENTING)                    -->
+    <!-- ============================================== -->
+    <div id="draftModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; justify-content: center; align-items: center;">
+        <div style="background: white; width: 90%; max-width: 500px; padding: 25px; border-radius: 12px; position: relative;">
+            <button onclick="document.getElementById('draftModal').style.display='none'" style="position: absolute; top: 15px; right: 20px; background: none; border: none; font-size: 20px; cursor: pointer; color: #64748b;">✖</button>
+            <h3 style="margin-top: 0; color: #064e3b; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px;">Buat Draft Penugasan Baru</h3>
+            
+            <form action="<?= BASE_URL ?>/admin-create-draft" method="POST">
+                <div style="margin-bottom: 15px;">
+                    <label style="display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px; color: #334155;">Pilih Wilayah Kerja Tujuan:</label>
+                    <select name="id_wilayah" required style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; color: #000;">
+                        <option value="">-- Pilih Wilayah --</option>
+                        <?php if(!empty($wilayahList)): foreach($wilayahList as $wil): ?>
+                            <option value="<?= $wil['id_wilayah'] ?>"><?= htmlspecialchars($wil['nama_wilayah']) ?></option>
+                        <?php endforeach; endif; ?>
+                    </select>
+                </div>
+                
+                <div style="margin-bottom: 15px;">
+                    <label style="display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px; color: #334155;">Kategori Laporan:</label>
+                    <select name="kategori_laporan" required style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; color: #000;">
+                        <option value="COP">COP</option>
+                        <option value="PHQC 14+">PHQC 14+</option>
+                        <option value="SSCEC">SSCEC</option>
+                        <option value="SSCC">SSCC</option>
+                        <option value="SP3K">SP3K</option>
+                    </select>
+                </div>
+                
+                <div style="margin-bottom: 15px;">
+                    <label style="display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px; color: #334155;">Jenis Kedatangan (Sub Kategori):</label>
+                    <select name="sub_kategori" required style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; color: #000;">
+                        <option value="Dalam Kota">NON RPL (Dalam Kota)</option>
+                        <option value="Luar Kota">RPL (Luar Kota)</option>
+                    </select>
+                </div>
+                
+                <div style="margin-bottom: 25px;">
+                    <label style="display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px; color: #334155;">Nama Kapal (Opsional/Bisa diisi nanti):</label>
+                    <input type="text" name="nama_kapal" placeholder="Masukkan nama kapal jika sudah ada" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; color: #000;">
+                </div>
+                
+                <button type="submit" style="width: 100%; background: #047857; color: white; padding: 12px; border: none; border-radius: 8px; font-weight: bold; font-size: 15px; cursor: pointer;">Kirim Penugasan Draft 🚀</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Scripts -->
     <script>
         function toggleSidebar() {
             const sidebar = document.getElementById('sidebar');
@@ -380,7 +479,7 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
                 }
             })
             .catch(error => {
-                console.log('AJAX Polling standby (Menunggu Endpoint)...');
+                // Ignore silent network errors on polling
             });
         }
 
@@ -397,7 +496,6 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
         }
 
         setInterval(checkNewUploads, 10000);
-
     </script>
 </body>
 </html>

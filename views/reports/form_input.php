@@ -1,5 +1,9 @@
 <?php
 // File: views/reports/form_input.php
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
 require_once __DIR__ . '/../../src/Models/Report.php';
 global $pdo;
 
@@ -11,6 +15,13 @@ $uploaded_files = [];
 if (!empty($id_draft)) {
     $draft_data = Report::getById($pdo, $id_draft);
     if ($draft_data) {
+        // PERUBAHAN: Saat pegawai membuka/melanjutkan draft (termasuk draft dari admin),
+        // perbarui id_user menjadi pegawai yang sedang login agar di detail tertulis nama pegawai pengunggah yang benar.
+        if (isset($_SESSION['id_user']) && strtolower($_SESSION['role'] ?? '') === 'pegawai') {
+            $pdo->prepare("UPDATE reports_master SET id_user = ? WHERE id_report = ?")->execute([$_SESSION['id_user'], $id_draft]);
+            $draft_data = Report::getById($pdo, $id_draft); // Ambil ulang data terbaru
+        }
+
         $kategori = $draft_data->kategori_laporan;
         $sub = $draft_data->sub_kategori;
         $existing_files = Report::getFilesByReportId($pdo, $id_draft);
@@ -23,10 +34,8 @@ if (!empty($id_draft)) {
     $sub = $_GET['sub'] ?? 'Tidak Ada';
 }
 
-// PERBAIKAN: Gunakan variabel terpisah khusus untuk teks TAMPILAN saja agar input database tidak rusak
 $display_sub = str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'], $sub);
 
-// PENYESUAIAN ATURAN KHUSUS SSCC & SSCEC
 if ($kategori === 'SSCC') {
     if ($sub === 'Dalam Kota') {
         $rules = [
@@ -47,7 +56,7 @@ if ($kategori === 'SSCC') {
             'Hasil Pemeriksaan' => true,
             'Berita Acara Pemeriksaan' => true,
             'Sertifikat SSCC' => true,
-            'Berkas RPL' => false // Berkas RPL Opsional khusus Luar Kota
+            'Berkas RPL' => false 
         ];
     }
 } elseif ($kategori === 'SSCEC') {
@@ -58,7 +67,7 @@ if ($kategori === 'SSCC') {
             'Berita Acara Pemeriksaan' => true, 
             'Dokumentasi Kegiatan' => true, 
             'Hasil Pemeriksaan Atau Rekomendasi' => true, 
-            'Sertifikat' => false // Sertifikat opsional, RPL dihapus
+            'Sertifikat' => false 
         ];
     } else {
         $rules = [
@@ -67,12 +76,11 @@ if ($kategori === 'SSCC') {
             'Berita Acara Pemeriksaan' => true, 
             'Dokumentasi Kegiatan' => true, 
             'Hasil Pemeriksaan Atau Rekomendasi' => true, 
-            'Sertifikat' => false, // Sertifikat opsional
-            'Berkas RPL' => false  // Berkas RPL tetap ada (opsional) khusus luar kota
+            'Sertifikat' => false, 
+            'Berkas RPL' => false  
         ];
     }
 } else {
-    // Untuk kategori lainnya, gunakan aturan controller bawaan Anda
     $rules = ReportController::getRules($kategori, $sub);
 }
 ?>
@@ -127,6 +135,13 @@ if ($kategori === 'SSCC') {
                 <span class="badge-sub"><?= htmlspecialchars($display_sub) ?></span>
             <?php endif; ?>
         </h2>
+
+        <?php if(!empty($id_draft)): ?>
+            <div style="background: #fef3c7; border-left: 4px solid #f59e0b; padding: 10px 15px; margin-bottom: 20px; font-size: 13px; color: #92400e;">
+                ℹ️ Anda sedang melanjutkan draft bersama milik Wilayah Kerja Anda. Jika Anda menyimpan atau men-submit laporan ini, nama Anda akan tercatat sebagai pegawai pengunggah.
+            </div>
+        <?php endif; ?>
+
         <p style="color: #64748b; font-size: 14px; margin-bottom: 25px;">Unggah dokumen pendukung sesuai syarat. Setiap syarat dapat diunggah hingga 10 file sekaligus.</p>
 
         <?php if(isset($_SESSION['error'])): ?>
@@ -140,7 +155,6 @@ if ($kategori === 'SSCC') {
             <input type="hidden" name="id_draft" value="<?= htmlspecialchars($id_draft) ?>">
             <input type="hidden" name="kategori_laporan" value="<?= htmlspecialchars($kategori) ?>">
             
-            <!-- PENTING: Input hidden ini menggunakan variabel $sub asli ('Dalam Kota' / 'Luar Kota') agar aman masuk ke database -->
             <input type="hidden" name="sub_kategori" value="<?= htmlspecialchars($sub) ?>">
 
             <div class="form-group">

@@ -8,31 +8,29 @@ class Report {
         $stmt->execute([$id_user, $id_wilayah, $kategori, $sub_kategori, $nama_kapal, $tanggal, $status]);
         $id_report = $pdo->lastInsertId();
 
-        // Jika status langsung selesai saat dibuat, kirim notifikasi Telegram otomatis
         if ($status === 'selesai') {
             self::kirimNotifikasiTelegram($pdo, $id_report);
         }
-
         return $id_report;
     }
 
-    // Fungsi untuk mengupdate draft menjadi selesai
-    public static function updateMaster($pdo, $id_report, $nama_kapal, $tanggal, $status) {
-        $stmt = $pdo->prepare("UPDATE reports_master SET nama_kapal = ?, tanggal_pemeriksaan = ?, status = ?, waktu_upload = NOW() WHERE id_report = ?");
-        $result = $stmt->execute([$nama_kapal, $tanggal, $status, $id_report]);
+    public static function updateMaster($pdo, $id_report, $id_user, $nama_kapal, $tanggal, $status) {
+        $stmt = $pdo->prepare("UPDATE reports_master SET id_user = ?, nama_kapal = ?, tanggal_pemeriksaan = ?, status = ?, waktu_upload = NOW() WHERE id_report = ?");
+        $result = $stmt->execute([$id_user, $nama_kapal, $tanggal, $status, $id_report]);
 
-        // Jika diubah menjadi selesai, kirim notifikasi Telegram otomatis
         if ($result && $status === 'selesai') {
             self::kirimNotifikasiTelegram($pdo, $id_report);
         }
-
         return $result;
     }
 
-    // Fungsi untuk mengambil list draft milik pegawai
-    public static function getDraftsByUser($pdo, $id_user) {
-        $stmt = $pdo->prepare("SELECT * FROM reports_master WHERE id_user = ? AND status = 'draft' ORDER BY waktu_upload DESC");
-        $stmt->execute([$id_user]);
+    public static function getDraftsByWilayah($pdo, $id_wilayah) {
+        $stmt = $pdo->prepare("SELECT rm.*, u.nama_lengkap AS nama_pembuat, u.role 
+                               FROM reports_master rm 
+                               JOIN users u ON rm.id_user = u.id_user 
+                               WHERE rm.id_wilayah = ? AND rm.status = 'draft' 
+                               ORDER BY rm.waktu_upload DESC");
+        $stmt->execute([$id_wilayah]);
         return $stmt->fetchAll();
     }
 
@@ -66,6 +64,39 @@ class Report {
         $stmt = $pdo->prepare("SELECT * FROM report_files WHERE id_report = ?");
         $stmt->execute([$id_report]);
         return $stmt->fetchAll();
+    }
+
+    // Validasi ketat: Draft pegawai hanya bisa dihapus oleh pembuatnya sendiri ($id_user)
+    public static function deleteDraftByOwner($pdo, $id_report, $id_user) {
+        $stmt = $pdo->prepare("SELECT rm.*, u.role FROM reports_master rm JOIN users u ON rm.id_user = u.id_user WHERE rm.id_report = ? AND rm.status = 'draft'");
+        $stmt->execute([$id_report]);
+        $report = $stmt->fetch();
+
+        if (!$report) return false;
+
+        // Jika draft dibuat oleh admin, pegawai tidak boleh menghapusnya
+        if (strtolower($report->role) === 'admin') {
+            return false;
+        }
+
+        // Jika draft dibuat oleh pegawai, pastikan id_user yang menghapus sama dengan id_user pembuat
+        if ($report->id_user != $id_user) {
+            return false;
+        }
+
+        $stmtFiles = $pdo->prepare("SELECT * FROM report_files WHERE id_report = ?");
+        $stmtFiles->execute([$id_report]);
+        $files = $stmtFiles->fetchAll();
+
+        foreach($files as $f) {
+            $filePath = __DIR__ . '/../../public/uploads/reports/' . $f->nama_file_sistem;
+            if(file_exists($filePath)) {
+                unlink($filePath);
+            }
+        }
+
+        $del = $pdo->prepare("DELETE FROM reports_master WHERE id_report = ?");
+        return $del->execute([$id_report]);
     }
 
     public static function deleteReportByOwner($pdo, $id_report, $id_user) {
@@ -125,12 +156,9 @@ class Report {
         return $stmt->fetchAll();
     }
 
-    // ========================================================================
-    // FUNGSI UTILITY: Mengirim Notifikasi Real-Time ke Telegram Admin
-    // ========================================================================
     private static function kirimNotifikasiTelegram($pdo, $id_report) {
         $token_bot = "8765140180:AAHqWYwxxl9CU7aE1bmprBhwxK0U0mOe_5g";
-        $admin_chat_id = "7279608699"; // Chat ID Telegram Anda
+        $admin_chat_id = "7279608699"; 
 
         $stmt = $pdo->prepare("
             SELECT rm.*, u.nama_lengkap, w.nama_wilayah 
@@ -147,12 +175,12 @@ class Report {
             $kategori     = $data->kategori_laporan;
             $sub_kategori = $data->sub_kategori ?: '-';
             $wilayah      = $data->nama_wilayah ?: 'Kantor Induk';
-            $nama_kapal   = !empty($data->nama_kapal) ? "\n🚢 *Kapal:* " . $data->nama_kapal : "";
+            $nama_kapal   = !empty($data->nama_kapal) ? "\n⚓ *Kapal:* " . $data->nama_kapal : "";
 
-            $pesan = "🚨 *LAPORAN PEMERIKSAAN BARU!* 📂\n\n" .
+            $pesan = "📢 *LAPORAN PEMERIKSAAN BARU!* 🚢\n\n" .
                      "👤 *Pegawai:* " . $nama_pegawai . "\n" .
-                     "📑 *Kategori:* " . $kategori . "\n" .
-                     "📍 *Jenis/Sub:* " . $sub_kategori . "\n" .
+                     "📁 *Kategori:* " . $kategori . "\n" .
+                     "📑 *Jenis/Sub:* " . $sub_kategori . "\n" .
                      "🏢 *Wilayah Kerja:* " . $wilayah . 
                      $nama_kapal . "\n\n" .
                      "_Silakan buka dashboard admin SILANGKAR untuk memeriksa berkas._";

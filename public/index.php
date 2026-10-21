@@ -195,6 +195,11 @@ switch ($route) {
         }
         AdminController::deleteUser($pdo);
         break;
+
+    // RUTE BARU: ADMIN BUAT DRAFT PENUGASAN (Sudah Diperbaiki Posisinya)
+    case 'admin-create-draft':
+        AdminController::createDraftTask($pdo);
+        break;
         
     // --- RUTE PEGAWAI ---
     case 'dashboard-pegawai':
@@ -221,7 +226,6 @@ switch ($route) {
         PegawaiController::history($pdo);
         break;
 
-    // RUTE BARU: API UNTUK LIVE SEARCH AJAX PEGAWAI
     case 'pegawai-search-api':
         PegawaiController::searchReportsApi($pdo);
         break;
@@ -277,7 +281,12 @@ switch ($route) {
     case 'public-documents':
         require_once '../views/public_documents.php';
         break;
+
+    case 'admin-all-drafts':
+        AdminController::allDrafts($pdo);
+        break;
         
+    // DEFAULT 404 (Harus selalu diletakkan paling bawah)
     default:
         http_response_code(404);
         echo "<h1 style='text-align:center; font-family:sans-serif; margin-top:50px;'>404 - Halaman Tidak Ditemukan</h1>";

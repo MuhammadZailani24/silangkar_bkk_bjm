@@ -1,20 +1,19 @@
 <?php
 /** @var array $reports */
 /** @var string $kategori */
-$kategori = $kategori ?? 'COP';
+$kategori =$kategori ?? 'COP';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$subKategori = $_GET['sub'] ?? null;
-$wilker = $_GET['wilker'] ?? null; 
-$tahun = $_GET['tahun'] ?? null;
-$bulan = $_GET['bulan'] ?? null;
-$tanggal = $_GET['tanggal'] ?? null;
-$pegawai = $_GET['pegawai'] ?? null;
+$subKategori =$_GET['sub'] ?? null;
+$wilker =$_GET['wilker'] ?? null; 
+$tahun =$_GET['tahun'] ?? null;
+$bulan =$_GET['bulan'] ?? null;
+$tanggal =$_GET['tanggal'] ?? null;
+$pegawai =$_GET['pegawai'] ?? null;
 
-$groupedData = [];
-$bulanIndo = [
+$groupedData = [];$bulanIndo = [
     '01' => 'Januari', '02' => 'Februari', '03' => 'Maret',
     '04' => 'April', '05' => 'Mei', '06' => 'Juni',
     '07' => 'Juli', '08' => 'Agustus', '09' => 'September',
@@ -22,43 +21,34 @@ $bulanIndo = [
 ];
 
 if (!empty($reports)) {
-    usort($reports, function($a, $b) {
+    usort($reports, function($a,$b) {
         $tglA = !empty($a->tanggal_pemeriksaan) ? $a->tanggal_pemeriksaan : date('Y-m-d', strtotime($a->waktu_upload));
         $tglB = !empty($b->tanggal_pemeriksaan) ? $b->tanggal_pemeriksaan : date('Y-m-d', strtotime($b->waktu_upload));
-        if ($tglA == $tglB) {
+        if ($tglA ==$tglB) {
             return strtotime($b->waktu_upload) - strtotime($a->waktu_upload);
         }
         return strtotime($tglB) - strtotime($tglA);
     });
 
-    foreach ($reports as $row) {
-        // Karena database sudah disembuhkan otomatis, langsung ambil nilainya
-        $sub = !empty($row->sub_kategori) ? $row->sub_kategori : 'Dalam Kota';
-        $w_name = !empty($row->nama_wilayah) ? $row->nama_wilayah : 'Kantor Induk'; 
-        
-        $tgl_acuan = !empty($row->tanggal_pemeriksaan) ? $row->tanggal_pemeriksaan : date('Y-m-d', strtotime($row->waktu_upload));
-        $timestamp = strtotime($tgl_acuan);
-        
-        $y = date('Y', $timestamp);
-        $m = date('m', $timestamp);
-        $m_name = $bulanIndo[$m];
-        $d = date('d-m-Y', $timestamp);
-        $p_name = $row->nama_lengkap;
+    foreach ($reports as $row) {$sub = !empty($row->sub_kategori) ?$row->sub_kategori : 'Dalam Kota';
+        $w_name = !empty($row->nama_wilayah) ? $row->nama_wilayah : 'Kantor Induk';$tgl_acuan = !empty($row->tanggal_pemeriksaan) ?$row->tanggal_pemeriksaan : date('Y-m-d', strtotime($row->waktu_upload));$timestamp = strtotime($tgl_acuan);$y = date('Y', $timestamp);$m = date('m', $timestamp);$m_name = $bulanIndo[$m];
+        $d = date('d-m-Y',$timestamp);
+        $p_name =$row->nama_lengkap;
         
         if (!$subKategori) {
             $groupedData[$sub] = true;
         } elseif ($subKategori == $sub && !$wilker) {
             $groupedData[$w_name] = true;
-        } elseif ($subKategori == $sub && $wilker == $w_name && !$tahun) {
+        } elseif ($subKategori == $sub &&$wilker == $w_name && !$tahun) {
             $groupedData[$y] = true;
-        } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && !$bulan) {
+        } elseif ($subKategori == $sub &&$wilker == $w_name &&$tahun == $y && !$bulan) {
             $groupedData[$m_name] = true;
-        } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && !$tanggal) {
+        } elseif ($subKategori == $sub &&$wilker == $w_name &&$tahun == $y &&$bulan == $m_name && !$tanggal) {
             $groupedData[$d] = true;
-        } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && !$pegawai) {
+        } elseif ($subKategori == $sub &&$wilker == $w_name &&$tahun == $y &&$bulan == $m_name &&$tanggal == $d && !$pegawai) {
             $groupedData[$p_name] = true;
-        } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && $pegawai == $p_name) {
-            $groupedData[] = $row;
+        } elseif ($subKategori ==$sub && $wilker ==$w_name && $tahun ==$y && $bulan ==$m_name && $tanggal ==$d && $pegawai ==$p_name) {
+            $groupedData[] =$row;
         }
     }
 
@@ -71,12 +61,10 @@ $backUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori);
 
 if ($pegawai) {
     $backUrl .= "&sub=" . urlencode($subKategori) . "&wilker=" . urlencode($wilker) . "&tahun=" . urlencode($tahun) . "&bulan=" . urlencode($bulan) . "&tanggal=" . urlencode($tanggal);
-} elseif ($tanggal) {
-    $backUrl .= "&sub=" . urlencode($subKategori) . "&wilker=" . urlencode($wilker) . "&tahun=" . urlencode($tahun) . "&bulan=" . urlencode($bulan);
+} elseif ($tanggal) {$backUrl .= "&sub=" . urlencode($subKategori) . "&wilker=" . urlencode($wilker) . "&tahun=" . urlencode($tahun) . "&bulan=" . urlencode($bulan);
 } elseif ($bulan) {
     $backUrl .= "&sub=" . urlencode($subKategori) . "&wilker=" . urlencode($wilker) . "&tahun=" . urlencode($tahun);
-} elseif ($tahun) {
-    $backUrl .= "&sub=" . urlencode($subKategori) . "&wilker=" . urlencode($wilker);
+} elseif ($tahun) {$backUrl .= "&sub=" . urlencode($subKategori) . "&wilker=" . urlencode($wilker);
 } elseif ($wilker) {
     $backUrl .= "&sub=" . urlencode($subKategori);
 } else {
@@ -142,7 +130,6 @@ if ($pegawai) {
 
         .back-btn { background: #64748b; color: white; padding: 8px 15px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 13px; display: inline-block; white-space: nowrap; }
 
-        /* LIVE SEARCH STYLES */
         .search-container { position: relative; margin-bottom: 30px; width: 100%; max-width: 600px; }
         #realtimeSearch { width: 100%; padding: 14px 20px 14px 45px; border-radius: 8px; border: 2px solid #cbd5e1; font-size: 15px; outline: none; transition: all 0.3s; box-shadow: 0 4px 10px rgba(0,0,0,0.03); background: #ffffff url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="%2364748b" viewBox="0 0 16 16"><path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z"/></svg>') no-repeat 15px center; }
         #realtimeSearch:focus { border-color: #0d9488; box-shadow: 0 4px 15px rgba(13, 148, 136, 0.15); }
@@ -156,15 +143,16 @@ if ($pegawai) {
         .search-item-meta { font-size: 12px; color: #64748b; margin-top: 6px; display: flex; gap: 12px; flex-wrap: wrap; }
         .search-empty { padding: 15px; text-align: center; color: #64748b; font-size: 14px; font-style: italic; }
         
-        .grid-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
-        .card-wrapper { display: flex; flex-direction: column; gap: 12px; }
-        .card-nav { background: white; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.04); padding: 25px; text-align: center; text-decoration: none; display: block; transition: all 0.4s ease; border-top: 5px solid #0d9488; height: 100%; }
-        .card-nav:hover { transform: translateY(-5px); background-color: #f0fdfa !important; box-shadow: 0 10px 20px rgba(13, 148, 136, 0.12); }
+        .grid-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; }
+        .card-wrapper { display: flex; flex-direction: column; gap: 0; background: white; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.04); overflow: hidden; border-top: 5px solid #0d9488; }
+        
+        .card-nav { padding: 25px; text-align: center; text-decoration: none; display: block; transition: all 0.4s ease; background: white; }
+        .card-nav:hover { background-color: #f0fdfa !important; }
         .card-nav h3 { color: #064e3b; margin: 0; font-size: 20px; }
         .card-nav span { color: #0d9488; font-size: 11px; text-transform: uppercase; font-weight: bold; display: block; margin-bottom: 10px; }
 
-        .export-actions { display: flex; gap: 10px; justify-content: center; }
-        .btn-export { flex: 1; text-align: center; padding: 10px; border-radius: 8px; font-size: 13px; font-weight: bold; text-decoration: none; color: white; display: inline-flex; justify-content: center; align-items: center; gap: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); transition: transform 0.2s, opacity 0.2s; }
+        .export-actions { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+        .btn-export { flex: 1; text-align: center; padding: 10px; border-radius: 8px; font-size: 13px; font-weight: bold; text-decoration: none; color: white; display: inline-flex; justify-content: center; align-items: center; gap: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); transition: transform 0.2s, opacity 0.2s; border: none; cursor: pointer; }
         .btn-export:hover { transform: translateY(-2px); opacity: 0.9; }
         .btn-pdf { background-color: #dc2626; }
         .btn-excel { background-color: #16a34a; }
@@ -213,6 +201,7 @@ if ($pegawai) {
         body.dark-mode { background-color: #0f172a !important; color: #f1f5f9 !important; }
         body.dark-mode .top-header h2 { color: #f8fafc !important; }
         body.dark-mode .card-nav, body.dark-mode .card-list-date, body.dark-mode .card-folder, body.dark-mode .history-card { background-color: #1e293b !important; border-color: #334155 !important; }
+        body.dark-mode .card-wrapper { background-color: #1e293b !important; border-color: #334155 !important; }
         body.dark-mode .card-nav h3, body.dark-mode .card-list-date .date-text, body.dark-mode .card-folder .name, body.dark-mode .doc-title { color: #34d399 !important; }
         body.dark-mode .doc-meta { color: #cbd5e1 !important; }
         body.dark-mode .btn-dark-mode { background: #34d399 !important; color: #064e3b !important; }
@@ -285,7 +274,6 @@ if ($pegawai) {
             </div>
         </div>
 
-        <!-- MUNCULKAN LIVE SEARCH HANYA SETELAH KATEGORI DIPILIH -->
         <?php if ($subKategori): ?>
         <div class="search-container">
             <input type="text" id="realtimeSearch" placeholder="Cari Nama Kapal, Pegawai, atau Tanggal (Cth: TB Berkah atau 2026-10)..." autocomplete="off">
@@ -295,26 +283,42 @@ if ($pegawai) {
         <?php endif; ?>
 
         <?php if (!$subKategori): ?>
-            <!-- TAHAP 1: KATEGORI DENGAN TOMBOL EXPORT -->
+            <!-- TAHAP 1: KATEGORI DENGAN TOMBOL EXPORT FILTER WILAYAH -->
             <div class="grid-nav">
                 <?php if (!empty($groupedData)): ?>
-                    <?php foreach(array_keys($groupedData) as$sub_key): ?>
+                    <?php foreach(array_keys($groupedData) as $sub_key): ?>
                         <?php 
-                            // Terapkan penamaan khusus (RPL / NON RPL) hanya di layar saja
-                            $display_sub = str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'],$sub_key); 
+                            $display_sub = str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'], $sub_key); 
                         ?>
                         <div class="card-wrapper">
                             <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($sub_key) ?>" class="card-nav">
                                 <span>Kategori Pemeriksaan</span>
                                 <h3>📍 <?= htmlspecialchars($display_sub) ?></h3>
                             </a>
-                            <div class="export-actions">
-                                <a href="<?= BASE_URL ?>/admin-export?format=pdf&kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($sub_key) ?>" class="btn-export btn-pdf" target="_blank">
-                                    📄 Unduh PDF
-                                </a>
-                                <a href="<?= BASE_URL ?>/admin-export?format=excel&kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($sub_key) ?>" class="btn-export btn-excel" target="_blank">
-                                    📊 Unduh Excel
-                                </a>
+                            
+                            <!-- FORM EXPORT DENGAN FILTER WILAYAH KERJA -->
+                            <div style="background: rgba(0,0,0,0.02); padding: 15px; border-top: 1px solid rgba(0,0,0,0.05); text-align:left;">
+                                <span style="display:block; font-size: 13px; font-weight: bold; color: #475569; margin-bottom: 8px;">Cetak Laporan (Selesai & Draft):</span>
+                                <form action="<?= BASE_URL ?>/admin-export" method="GET" target="_blank">
+                                    <input type="hidden" name="kategori" value="<?= htmlspecialchars($kategori) ?>">
+                                    <input type="hidden" name="sub" value="<?= htmlspecialchars($sub_key) ?>">
+                                    
+                                    <select name="id_wilayah" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid #cbd5e1; margin-bottom: 12px; font-size:13px; color: #333;">
+                                        <option value="">-- Semua Wilayah Kerja --</option>
+                                        <?php if(!empty($wilayahList)): foreach($wilayahList as$wil): ?>
+                                            <option value="<?= $wil['id_wilayah'] ?>"><?= htmlspecialchars($wil['nama_wilayah']) ?></option>
+                                        <?php endforeach; endif; ?>
+                                    </select>
+                                    
+                                    <div class="export-actions">
+                                        <button type="submit" name="format" value="pdf" class="btn-export btn-pdf">
+                                            📄 Cetak PDF
+                                        </button>
+                                        <button type="submit" name="format" value="excel" class="btn-export btn-excel">
+                                            📊 Cetak Excel
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
                         </div>
                     <?php endforeach; ?>
@@ -324,10 +328,9 @@ if ($pegawai) {
             </div>
 
         <?php elseif (!$wilker): ?>
-            <!-- TAHAP 2: PILIH WILAYAH KERJA -->
             <div class="grid-nav">
                 <?php foreach(array_keys($groupedData) as$w): ?>
-                    <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($subKategori) ?>&wilker=<?= urlencode($w) ?>" class="card-nav" style="border-top-color: #8b5cf6;">
+                    <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($subKategori) ?>&wilker=<?= urlencode($w) ?>" class="card-nav card-wrapper" style="border-top-color: #8b5cf6;">
                         <span style="color: #8b5cf6;">Wilayah Kerja</span>
                         <h3>🏢 <?= htmlspecialchars($w) ?></h3>
                     </a>
@@ -335,10 +338,9 @@ if ($pegawai) {
             </div>
 
         <?php elseif (!$tahun): ?>
-            <!-- TAHAP 3: PILIH TAHUN -->
             <div class="grid-nav">
                 <?php foreach(array_keys($groupedData) as$y): ?>
-                    <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($subKategori) ?>&wilker=<?= urlencode($wilker) ?>&tahun=<?=$y ?>" class="card-nav" style="border-top-color: #0284c7;">
+                    <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($subKategori) ?>&wilker=<?= urlencode($wilker) ?>&tahun=<?=$y ?>" class="card-nav card-wrapper" style="border-top-color: #0284c7;">
                         <span style="color: #0284c7;">Tahun Arsip</span>
                         <h3>📅 <?= $y ?></h3>
                     </a>
@@ -346,10 +348,9 @@ if ($pegawai) {
             </div>
 
         <?php elseif (!$bulan): ?>
-            <!-- TAHAP 4: PILIH BULAN -->
             <div class="grid-nav">
                 <?php foreach(array_keys($groupedData) as$m): ?>
-                    <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($subKategori) ?>&wilker=<?= urlencode($wilker) ?>&tahun=<?= $tahun ?>&bulan=<?= urlencode($m) ?>" class="card-nav" style="border-top-color: #d97706;">
+                    <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($subKategori) ?>&wilker=<?= urlencode($wilker) ?>&tahun=<?= $tahun ?>&bulan=<?= urlencode($m) ?>" class="card-nav card-wrapper" style="border-top-color: #d97706;">
                         <span style="color: #d97706;">Bulan Arsip</span>
                         <h3>📁 <?= $m ?></h3>
                     </a>
@@ -357,7 +358,6 @@ if ($pegawai) {
             </div>
 
         <?php elseif (!$tanggal): ?>
-            <!-- TAHAP 5: PILIH TANGGAL -->
             <div class="list-vertical">
                 <?php foreach(array_keys($groupedData) as$d): ?>
                     <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($subKategori) ?>&wilker=<?= urlencode($wilker) ?>&tahun=<?=$tahun ?>&bulan=<?= urlencode($bulan) ?>&tanggal=<?= urlencode($d) ?>" class="card-list-date">
@@ -368,7 +368,6 @@ if ($pegawai) {
             </div>
 
         <?php elseif (!$pegawai): ?>
-            <!-- TAHAP 6: PILIH FOLDER PEGAWAI -->
             <div class="grid-folder">
                 <?php foreach(array_keys($groupedData) as$p): ?>
                     <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($subKategori) ?>&wilker=<?= urlencode($wilker) ?>&tahun=<?= $tahun ?>&bulan=<?= urlencode($bulan) ?>&tanggal=<?= urlencode($tanggal) ?>&pegawai=<?= urlencode($p) ?>" class="card-folder">
@@ -380,7 +379,6 @@ if ($pegawai) {
             </div>
 
         <?php else: ?>
-            <!-- TAHAP 7: DAFTAR BERKAS MILIK PEGAWAI -->
             <div style="background: white; border-radius: 12px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.04); border-top: 5px solid #065f46;">
                 <h3 style="margin-top: 0; color: #064e3b; border-bottom: 2px solid rgba(0,0,0,0.05); padding-bottom: 10px; font-size: 16px;">
                     📂 Arsip Milik: <?= htmlspecialchars($pegawai) ?> pada <?= htmlspecialchars($tanggal) ?>

@@ -19,6 +19,7 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Panel Admin - SILANGKAR</title>
+    <link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/img/ikon_web.jpeg">
     
     <!-- Favicon -->
     <!--<link rel="icon" type="image/webp" href="<?= BASE_URL ?>/assets/img/logo_bkkside2.webp">  -->

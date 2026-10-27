@@ -14,6 +14,7 @@ $back_link = (isset($_SESSION['role']) && strtolower($_SESSION['role']) === 'adm
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pengaturan Profil - SILANGKAR</title>
+    <link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/img/ikon_web.jpeg">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         body { background: #f1f5f9; min-height: 100vh; padding: 20px; color: #334155; display: flex; align-items: center; justify-content: center; }

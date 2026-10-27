@@ -32,9 +32,10 @@ $d = date('d-m-Y', $timestamp);
 $sub_kat = !empty($report->sub_kategori) ? $report->sub_kategori : 'Lainnya';
 $p_name = $report->nama_lengkap ?? '-';
 $kategori = $report->kategori_laporan ?? 'COP';
+$wilker = !empty($report->nama_wilayah) ? $report->nama_wilayah : 'Kantor Induk'; // PARAMETER WILKER YANG DITAMBAHKAN AGAR TIDAK KELUAR
 
 // Susun URL-nya sesuai parameter di Controller yang baru
-$backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori) . "&sub=" . urlencode($sub_kat) . "&tahun=" . $y . "&bulan=" . urlencode($m_name) . "&tanggal=" . urlencode($d) . "&pegawai=" . urlencode($p_name);
+$backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori) . "&sub=" . urlencode($sub_kat) . "&wilker=" . urlencode($wilker) . "&tahun=" . $y . "&bulan=" . urlencode($m_name) . "&tanggal=" . urlencode($d) . "&pegawai=" . urlencode($p_name);
 // ==============================================================
 ?>
 <!DOCTYPE html>
@@ -43,6 +44,7 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0"> <!-- Meta Viewport Added -->
     <title>Detail Laporan & Berkas - SILANGKAR</title>
+    <link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/img/ikon_web.jpeg">
     <style>
         * { box-sizing: border-box; } /* Ensure padding doesn't affect width */
         body { background-color: #f4f9f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; display: flex; height: 100vh; overflow: hidden; transition: background 0.3s ease, color 0.3s ease; }

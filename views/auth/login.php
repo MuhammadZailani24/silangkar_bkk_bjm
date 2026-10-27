@@ -200,6 +200,7 @@ if (!isset($_SESSION['captcha'])) {
     <title>Login - SILANGKAR</title>
     <!-- Memuat font kursif/bersambung untuk Captcha -->
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/img/ikon_web.jpeg">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         

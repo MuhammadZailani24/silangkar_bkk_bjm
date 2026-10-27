@@ -26,6 +26,9 @@ if ($pegawai) {
 } elseif ($subKategori) {
     $backUrl .= "?kategori=" . urlencode($kategori);
 }
+
+// PERUBAHAN: FORMATTING UNTUK TAMPILAN SAJA (TANPA MENGUBAH DATA PARAMETER DI URL)
+$displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'], $subKategori) : null;
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -33,6 +36,7 @@ if ($pegawai) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Riwayat Laporan - SILANGKAR</title>
+    <link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/img/ikon_web.jpeg">
     <style>
         * { box-sizing: border-box; }
         body { background-color: #f4f9f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; display: flex; height: 100vh; overflow: hidden; transition: background 0.3s ease, color 0.3s ease; }
@@ -295,7 +299,7 @@ if ($pegawai) {
                     <button class="mobile-toggle-btn" onclick="toggleSidebar()">☰ Menu</button>
                     <div class="top-header-content">
                         <h2>Kategori: <?= htmlspecialchars($kategori) ?></h2>
-                        <p>Pilih wilayah kerja (Luar Kota atau Dalam Kota).</p>
+                        <p>Pilih Sub Kategori Pemeriksaan (NON RPL atau RPL).</p>
                     </div>
                 </div>
                 <div class="header-action-wrapper">
@@ -309,7 +313,7 @@ if ($pegawai) {
                     <?php foreach(array_keys($groupedData) as $sub): ?>
                         <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($sub) ?>" class="card-nav sub">
                             <span>Sub Kategori</span>
-                            <h3>📍 <?= htmlspecialchars($sub) ?></h3>
+                            <h3>📍 <?= htmlspecialchars(str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'], $sub)) ?></h3>
                         </a>
                     <?php endforeach; ?>
                 <?php else: ?>
@@ -322,7 +326,7 @@ if ($pegawai) {
                 <div class="top-header-left">
                     <button class="mobile-toggle-btn" onclick="toggleSidebar()">☰ Menu</button>
                     <div class="top-header-content">
-                        <h2><?= htmlspecialchars($kategori) ?> &rsaquo; <?= htmlspecialchars($subKategori) ?></h2>
+                        <h2><?= htmlspecialchars($kategori) ?> &rsaquo; <?= htmlspecialchars($displaySubKategori) ?></h2>
                         <p>Pilih Wilayah Kerja (Wilker) Pemeriksaan.</p>
                     </div>
                 </div>
@@ -491,6 +495,7 @@ if ($pegawai) {
 
                                 <h4 class="doc-title"><?= htmlspecialchars($row->nama_kapal ?: '(Kapal Tanpa Nama)') ?></h4>
                                 <p class="doc-meta">
+                                    <strong>Sub Kategori:</strong> <?= htmlspecialchars($displaySubKategori) ?><br>
                                     <strong>Wilayah Kerja:</strong> <?= htmlspecialchars($wilker) ?><br>
                                     <strong>Waktu Pemeriksaan:</strong> <?= htmlspecialchars($row->tanggal_pemeriksaan ?? '-') ?> (<?= htmlspecialchars($row->jam_pemeriksaan ?? '-') ?>)
                                 </p>

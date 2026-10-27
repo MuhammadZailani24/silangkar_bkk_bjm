@@ -9,6 +9,7 @@ $documents = AdminDocument::getByJenis($pdo, $jenis);
 <head>
     <meta charset="UTF-8">
     <title>Daftar <?= htmlspecialchars($jenis) ?> - SILANGKAR</title>
+    <link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/img/ikon_web.jpeg">
     <style>
         body { 
             background-color: #f4f9f6; 

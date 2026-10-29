@@ -23,21 +23,20 @@ class PegawaiController {
 
     public static function history($pdo) {
         self::checkRole();
-        
+
         // AUTO-HEAL UNTUK RIWAYAT PEGAWAI
+        // GENDEC & OMKABA tidak punya sub kategori, nilainya harus selalu 'Tidak Ada'.
+        // Kategori lain yang nilainya tidak valid dinormalkan menjadi 'Dalam Kota'.
         try {
-            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE sub_kategori NOT IN ('Dalam Kota', 'Luar Kota')");
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Tidak Ada' WHERE kategori_laporan IN ('GENDEC', 'OMKABA') AND sub_kategori <> 'Tidak Ada'");
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE kategori_laporan NOT IN ('GENDEC', 'OMKABA') AND sub_kategori NOT IN ('Dalam Kota', 'Luar Kota')");
         } catch (Exception $e) {}
 
         $kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : null;
-        $subKategori = isset($_GET['sub']) ? trim($_GET['sub']) : null;
-        $wilker = isset($_GET['wilker']) ? trim($_GET['wilker']) : null;
-        $tahun = isset($_GET['tahun']) ? trim($_GET['tahun']) : null;
-        $bulan = isset($_GET['bulan']) ? trim($_GET['bulan']) : null;
-        $tanggal = isset($_GET['tanggal']) ? trim($_GET['tanggal']) : null;
-        $pegawai = isset($_GET['pegawai']) ? trim($_GET['pegawai']) : null;
-        
-        $groupedData = [];
+
+        // View pegawai_history.php memproses $reports sendiri (pengelompokan sub > wilker > tahun > bulan > tanggal > pegawai).
+        // Controller hanya wajib menyediakan data mentahnya.
+        $reports = [];
 
         if ($kategori) {
             $stmt = $pdo->prepare("
@@ -49,45 +48,7 @@ class PegawaiController {
                 ORDER BY rm.tanggal_pemeriksaan DESC, rm.waktu_upload DESC
             ");
             $stmt->execute([$kategori]);
-            $allReports = $stmt->fetchAll(PDO::FETCH_OBJ);
-
-            $bulanIndo = [
-                '01' => 'Januari', '02' => 'Februari', '03' => 'Maret',
-                '04' => 'April', '05' => 'Mei', '06' => 'Juni',
-                '07' => 'Juli', '08' => 'Agustus', '09' => 'September',
-                '10' => 'Oktober', '11' => 'November', '12' => 'Desember'
-            ];
-
-            foreach ($allReports as $row) {
-                $sub = !empty($row->sub_kategori) ? $row->sub_kategori : 'Dalam Kota';
-                $w_name = !empty($row->nama_wilayah) ? $row->nama_wilayah : 'Kantor Induk'; 
-                
-                $tgl_acuan = !empty($row->tanggal_pemeriksaan) ? $row->tanggal_pemeriksaan : date('Y-m-d', strtotime($row->waktu_upload));
-                
-                $timestamp = strtotime($tgl_acuan);
-                $y = date('Y', $timestamp);
-                $m = date('m', $timestamp);
-                $m_name = $bulanIndo[$m];
-                $d = date('d-m-Y', $timestamp);
-                $p_name = $row->nama_lengkap;
-                
-                if (!$subKategori) {
-                    $groupedData[$sub] = true;
-                } elseif ($subKategori == $sub && !$wilker) {
-                    $groupedData[$w_name] = true;
-                } elseif ($subKategori == $sub && $wilker == $w_name && !$tahun) {
-                    $groupedData[$y] = true;
-                } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && !$bulan) {
-                    $groupedData[$m_name] = true;
-                } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && !$tanggal) {
-                    $groupedData[$d] = true;
-                } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && !$pegawai) {
-                    $groupedData[$p_name] = true;
-                } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && $pegawai == $p_name) {
-                    $groupedData[] = $row;
-                }
-            }
-            if (!$subKategori && !empty($groupedData)) { ksort($groupedData); }
+            $reports = $stmt->fetchAll(PDO::FETCH_OBJ);
         }
 
         require_once __DIR__ . '/../../views/dashboard/pegawai_history.php';
@@ -104,22 +65,29 @@ class PegawaiController {
         $sub = isset($_GET['sub']) ? trim($_GET['sub']) : '';
         $keyword = isset($_GET['keyword']) ? trim($_GET['keyword']) : '';
 
-        if (empty($kategori) || empty($sub) || empty($keyword)) {
+        // GENDEC & OMKABA tidak punya sub kategori, jadi sub tidak wajib dan tidak ikut memfilter.
+        $isGendec = in_array($kategori, ['GENDEC', 'OMKABA'], true);
+
+        if (empty($kategori) || (empty($sub) && !$isGendec) || empty($keyword)) {
             echo json_encode([]);
             exit;
         }
 
         $searchParam = "%{$keyword}%";
         
+        $subSql = $isGendec ? "" : " AND rm.sub_kategori = ? ";
         $stmt = $pdo->prepare("SELECT rm.id_report, rm.nama_kapal, rm.tanggal_pemeriksaan, rm.waktu_upload, u.nama_lengkap, u.id_user 
                                FROM reports_master rm 
                                JOIN users u ON rm.id_user = u.id_user 
-                               WHERE rm.kategori_laporan = ? AND rm.sub_kategori = ? AND rm.status = 'selesai' 
+                               WHERE rm.kategori_laporan = ? " . $subSql . " AND rm.status = 'selesai' 
                                AND (rm.nama_kapal LIKE ? OR u.nama_lengkap LIKE ? OR rm.tanggal_pemeriksaan LIKE ? OR rm.waktu_upload LIKE ?)
                                ORDER BY rm.tanggal_pemeriksaan DESC, rm.waktu_upload DESC 
                                LIMIT 30"); 
-                               
-        $stmt->execute([$kategori, $sub, $searchParam, $searchParam, $searchParam, $searchParam]);
+
+        $params = [$kategori];
+        if (!$isGendec) { $params[] = $sub; }
+        array_push($params, $searchParam, $searchParam, $searchParam, $searchParam);
+        $stmt->execute($params);
         $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $current_user_id = $_SESSION['id_user'] ?? 0;

@@ -15,11 +15,9 @@ $uploaded_files = [];
 if (!empty($id_draft)) {
     $draft_data = Report::getById($pdo, $id_draft);
     if ($draft_data) {
-        // PERUBAHAN: Saat pegawai membuka/melanjutkan draft (termasuk draft dari admin),
-        // perbarui id_user menjadi pegawai yang sedang login agar di detail tertulis nama pegawai pengunggah yang benar.
         if (isset($_SESSION['id_user']) && strtolower($_SESSION['role'] ?? '') === 'pegawai') {
             $pdo->prepare("UPDATE reports_master SET id_user = ? WHERE id_report = ?")->execute([$_SESSION['id_user'], $id_draft]);
-            $draft_data = Report::getById($pdo, $id_draft); // Ambil ulang data terbaru
+            $draft_data = Report::getById($pdo, $id_draft); 
         }
 
         $kategori = $draft_data->kategori_laporan;
@@ -92,40 +90,151 @@ if ($kategori === 'SSCC') {
     <title>Input Laporan - SILANGKAR</title>
     <link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/img/ikon_web.jpeg">
     <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+        :root {
+            --b-900: #023e8a;
+            --b-600: #0077b6;
+            --b-100: #e0f2fe;
+            --teal: #2a9d8f;
+            --line: rgba(2, 62, 138, 0.10);
+            --shadow-card: 0 1px 2px rgba(2, 62, 138, 0.05), 0 18px 40px -16px rgba(2, 62, 138, 0.20);
+        }
+
         * { box-sizing: border-box; }
-        body { background-color: #e0f2fe; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 20px; }
-        .container { max-width: 800px; background: #ffffff; padding: 30px; border-radius: 12px; box-shadow: 0 10px 30px rgba(2, 62, 138, 0.08); margin: auto; }
-        h2 { color: #023e8a; margin-top: 0; line-height: 1.4; }
-        .badge-sub { background: #2a9d8f; color: white; padding: 4px 10px; border-radius: 6px; font-size: 14px; display: inline-block; margin-top: 5px; }
-        .form-group { margin-bottom: 20px; }
-        label { display: block; color: #023e8a; font-weight: 600; margin-bottom: 6px; }
-        input[type="text"], input[type="date"], input[type="file"] { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; background-color: #f9fafb; font-size: 14px; }
-        .file-box { background: #f8fafc; border: 1px solid #e2e8f0; padding: 15px; border-radius: 8px; margin-bottom: 15px; }
-        .wajib { color: #ef4444; font-weight: bold; }
-        .opsional { color: #64748b; font-size: 12px; }
-        
-        .btn-submit { background-color: #0077b6; color: white; border: none; padding: 14px 24px; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; width: 100%; margin-bottom: 12px; transition: background 0.3s; }
-        .btn-submit:hover { background-color: #023e8a; }
-        
-        .btn-draft { background-color: #f59e0b; color: white; border: none; padding: 12px 24px; border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer; width: 100%; transition: background 0.3s; }
-        .btn-draft:hover { background-color: #d97706; }
+        :focus-visible { outline: 2px solid var(--b-600); outline-offset: 2px; }
 
-        .back-link { display: inline-block; margin-top: 20px; color: #0077b6; text-decoration: none; font-weight: bold; }
-        .alert-error { background: #fee2e2; color: #b91c1c; padding: 12px; border-radius: 8px; margin-bottom: 15px; }
-        .alert-success { background: #d1fae5; color: #065f46; padding: 12px; border-radius: 8px; margin-bottom: 15px; }
+        body {
+            background-color: #e0f2fe;
+            background-image:
+                radial-gradient(900px 420px at 100% -10%, rgba(0, 119, 182, 0.16), transparent 60%),
+                radial-gradient(700px 380px at 10% 110%, rgba(42, 157, 143, 0.14), transparent 60%);
+            background-attachment: fixed;
+            font-family: 'Plus Jakarta Sans', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            margin: 0;
+            padding: 28px 20px;
+            min-height: 100vh;
+        }
 
-        .draft-file-item { display: flex; justify-content: space-between; align-items: center; background: white; padding: 8px 12px; margin-bottom: 6px; border-radius: 6px; border: 1px solid #d1d5db; font-size: 13px; }
-        .draft-file-name { color: #0369a1; font-weight: 500; word-break: break-all; margin-right: 10px; }
-        .draft-file-delete { color: #dc2626; text-decoration: none; font-weight: bold; background: #fee2e2; padding: 8px 12px; border-radius: 4px; white-space: nowrap; transition: 0.2s; text-align: center; }
+        .container {
+            max-width: 800px;
+            background: #ffffff;
+            padding: 34px 36px 38px 36px;
+            border-radius: 28px;
+            border: 1px solid var(--line);
+            border-top: 4px solid var(--b-600);
+            box-shadow: var(--shadow-card);
+            margin: auto;
+        }
+
+        h2 { color: var(--b-900); margin-top: 0; line-height: 1.4; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+        .badge-sub { background: var(--teal); color: white; padding: 5px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; display: inline-block; margin-top: 5px; letter-spacing: 0; vertical-align: middle; box-shadow: 0 8px 16px -10px rgba(42, 157, 143, 0.9); }
+
+        .form-group { margin-bottom: 22px; }
+        label { display: block; color: var(--b-900); font-weight: 700; font-size: 14px; margin-bottom: 8px; line-height: 1.5; }
+
+        input[type="text"], input[type="date"], input[type="file"] {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1px solid #d1d5db;
+            border-radius: 12px;
+            background-color: #f9fafb;
+            font-size: 14px;
+            font-family: inherit;
+            color: #1e293b;
+            transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+        }
+        input[type="text"]::placeholder { color: #94a3b8; }
+        input[type="text"]:hover, input[type="date"]:hover { border-color: #94a3b8; }
+        input[type="text"]:focus, input[type="date"]:focus { outline: none; background-color: #ffffff; border-color: var(--b-600); box-shadow: 0 0 0 4px rgba(0, 119, 182, 0.16); }
+
+        input[type="file"] { border: 1.5px dashed rgba(2, 62, 138, 0.30); background-color: #ffffff; padding: 10px 12px; color: #475569; cursor: pointer; }
+        input[type="file"]:hover { border-color: var(--b-600); background-color: #f0f9ff; }
+        input[type="file"]::file-selector-button {
+            background: var(--b-100);
+            color: var(--b-900);
+            border: none;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-family: inherit;
+            font-size: 13px;
+            margin-right: 12px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        input[type="file"]::file-selector-button:hover { background: #bae6fd; }
+
+        .file-box { background: #f8fafc; border: 1px solid #e2e8f0; padding: 18px 20px; border-radius: 18px; margin-bottom: 16px; transition: border-color 0.25s, box-shadow 0.25s; }
+        .file-box:hover { border-color: rgba(0, 119, 182, 0.35); box-shadow: 0 14px 28px -20px rgba(2, 62, 138, 0.45); }
+        .wajib { color: #ef4444; font-weight: 700; }
+        .opsional { color: #64748b; font-size: 12px; font-weight: 500; }
+
+        .btn-submit {
+            background: linear-gradient(135deg, var(--b-600), var(--b-900));
+            color: white;
+            border: none;
+            padding: 15px 24px;
+            border-radius: 14px;
+            font-size: 16px;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+            width: 100%;
+            margin-bottom: 12px;
+            box-shadow: 0 16px 30px -14px rgba(2, 62, 138, 0.8);
+            transition: transform 0.2s, filter 0.2s, box-shadow 0.2s;
+        }
+        .btn-submit:hover { background: linear-gradient(135deg, var(--b-600), var(--b-900)); filter: brightness(1.1); transform: translateY(-2px); }
+
+        .btn-draft {
+            background-color: #f59e0b;
+            color: white;
+            border: none;
+            padding: 13px 24px;
+            border-radius: 14px;
+            font-size: 15px;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+            width: 100%;
+            box-shadow: 0 14px 26px -14px rgba(217, 119, 6, 0.9);
+            transition: transform 0.2s, background 0.3s;
+        }
+        .btn-draft:hover { background-color: #d97706; transform: translateY(-2px); }
+
+        .back-link { display: inline-block; margin-top: 22px; color: var(--b-600); text-decoration: none; font-weight: 700; padding: 10px 16px; border-radius: 12px; transition: background 0.2s, color 0.2s; }
+        .back-link:hover { background: var(--b-100); color: var(--b-900); }
+
+        .alert-error, .alert-success { padding: 14px 18px; border-radius: 14px; margin-bottom: 18px; font-size: 14px; font-weight: 500; line-height: 1.5; }
+        .alert-error { background: #fee2e2; color: #b91c1c; border-left: 5px solid #ef4444; }
+        .alert-success { background: #d1fae5; color: #065f46; border-left: 5px solid #10b981; }
+
+        /* Info draft & berkas tersimpan (inline style di HTML, dirapikan lewat selector atribut) */
+        div[style*="background: #fef3c7"] { border-radius: 14px !important; padding: 14px 18px !important; line-height: 1.6; border: 1px solid rgba(245, 158, 11, 0.25); border-left: 4px solid #f59e0b !important; }
+        div[style*="border: 1px solid #bbf7d0"] { border-radius: 14px !important; padding: 14px 16px !important; }
+
+        .draft-file-item { display: flex; justify-content: space-between; align-items: center; background: white; padding: 9px 12px; margin-bottom: 8px; border-radius: 12px; border: 1px solid #d1d5db; font-size: 13px; }
+        .draft-file-item:last-child { margin-bottom: 0; }
+        .draft-file-name { color: #0369a1; font-weight: 600; word-break: break-all; margin-right: 10px; }
+        .draft-file-delete { color: #dc2626; text-decoration: none; font-weight: 700; background: #fee2e2; padding: 8px 14px; border-radius: 10px; white-space: nowrap; transition: background 0.2s, transform 0.2s; text-align: center; }
+        .draft-file-delete:hover { background: #fecaca; transform: translateY(-1px); }
 
         @media (max-width: 768px) {
             body { padding: 10px; }
-            .container { padding: 20px 15px; }
-            h2 { font-size: 22px; }
+            .container { padding: 22px 16px 26px 16px; border-radius: 22px; }
+            h2 { font-size: 21px; }
+            .file-box { padding: 16px 14px; border-radius: 16px; }
             .draft-file-item { flex-direction: column; align-items: stretch; gap: 10px; }
             .draft-file-delete { width: 100%; }
-            .btn-submit { font-size: 15px; padding: 12px 20px; }
+            .btn-submit { font-size: 15px; padding: 13px 20px; }
             .btn-draft { font-size: 14px; padding: 12px 20px; }
+            .back-link { display: block; text-align: center; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { transition: none !important; }
         }
     </style>
 </head>
@@ -155,12 +264,11 @@ if ($kategori === 'SSCC') {
         <form action="<?= BASE_URL ?>/process-upload" method="POST" enctype="multipart/form-data">
             <input type="hidden" name="id_draft" value="<?= htmlspecialchars($id_draft) ?>">
             <input type="hidden" name="kategori_laporan" value="<?= htmlspecialchars($kategori) ?>">
-            
             <input type="hidden" name="sub_kategori" value="<?= htmlspecialchars($sub) ?>">
 
             <div class="form-group">
-                <label>Nama Kapal <span class="wajib">*</span></label>
-                <input type="text" name="nama_kapal" required placeholder="Masukkan nama kapal yang diperiksa" value="<?= htmlspecialchars($draft_data->nama_kapal ?? '') ?>">
+                <label><?= ($kategori === 'GENDEC') ? 'Nama Pesawat' : 'Nama Kapal' ?> <span class="wajib">*</span></label>
+                <input type="text" name="nama_kapal" required placeholder="Masukkan nama <?= ($kategori === 'GENDEC') ? 'pesawat' : 'kapal' ?> yang diperiksa" value="<?= htmlspecialchars($draft_data->nama_kapal ?? '') ?>">
             </div>
 
             <div class="form-group">
@@ -201,9 +309,9 @@ if ($kategori === 'SSCC') {
                             </ul>
                         </div>
                     <?php endif; ?>
-
-                    <input type="file" name="files[<?= htmlspecialchars($syarat) ?>][]" multiple <?= $is_wajib_html ?>>
-                    <small style="color: #64748b; margin-top: 6px; display: block;">Maksimal 10 file (Format: PDF / Gambar) - Tambahkan file jika perlu</small>
+                    
+                    <input type="file" name="files[<?= htmlspecialchars($syarat) ?>][]" multiple <?= $is_wajib_html ?> accept=".pdf, .xls, .xlsx, .doc, .docx, image/*">
+                    <small style="color: #64748b; margin-top: 6px; display: block;">Maksimal 10 file (Format: PDF / Excel / Word / Gambar) - Tambahkan file jika perlu</small>
                 </div>
             <?php endforeach; ?>
 

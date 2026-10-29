@@ -22,10 +22,16 @@ class ReportController {
             $kategori = trim($_POST['kategori_laporan'] ?? '');
             
             $raw_sub = trim($_POST['sub_kategori'] ?? '');
-            if (strtoupper($raw_sub) === 'RPL' || strtoupper($raw_sub) === 'LUAR KOTA') {
-                $sub_kategori = 'Luar Kota';
+            
+            // LOGIKA BARU: Jika GENDEC atau OMKABA, pastikan sub kategori diset ke "Tidak Ada"
+            if (in_array($kategori, ['GENDEC', 'OMKABA'], true)) {
+                $sub_kategori = 'Tidak Ada';
             } else {
-                $sub_kategori = 'Dalam Kota';
+                if (strtoupper($raw_sub) === 'RPL' || strtoupper($raw_sub) === 'LUAR KOTA') {
+                    $sub_kategori = 'Luar Kota';
+                } else {
+                    $sub_kategori = 'Dalam Kota';
+                }
             }
 
             $nama_kapal = trim($_POST['nama_kapal'] ?? '');
@@ -136,7 +142,6 @@ class ReportController {
             $id_report = isset($_GET['id']) ? intval($_GET['id']) : 0;
             $id_user = $_SESSION['id_user'];
             
-            // Validasi: Gunakan deleteDraftByOwner agar hanya pembuat asli / pemilik draft yang bisa menghapus
             if (Report::deleteDraftByOwner($pdo, $id_report, $id_user)) {
                 $_SESSION['success'] = "Draft berhasil dihapus.";
             } else {
@@ -231,6 +236,19 @@ class ReportController {
         }
 
         switch ($kategori) {
+            case 'GENDEC':
+                return [
+                    'Laporan GENDEC' => true
+                ];
+            case 'OMKABA':
+                return [
+                    'Permohonan Omkaba' => true,
+                    'Surat Tugas' => true,
+                    'Hasil Laboratorium' => true,
+                    'Laporan Omkaba' => true,
+                    'Hasil Health Certificate' => true,
+                    'Dokumentasi' => true
+                ];
             case 'COP':
                 return [
                     'Permohonan Agen' => true,

@@ -55,6 +55,10 @@ class AdminController {
             $id_wilayah = intval($_POST['id_wilayah']);
             $kategori = trim($_POST['kategori_laporan']);
             $sub_kategori = trim($_POST['sub_kategori']);
+            // GENDEC & OMKABA tidak punya sub kategori -> selalu 'Tidak Ada'
+            if (in_array($kategori, ['GENDEC', 'OMKABA'], true)) {
+                $sub_kategori = 'Tidak Ada';
+            }
             $nama_kapal = trim($_POST['nama_kapal']);
             $tanggal = date('Y-m-d'); 
             $id_user = $_SESSION['id_user']; 
@@ -97,7 +101,9 @@ class AdminController {
         }
 
         try {
-            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE sub_kategori NOT IN ('Dalam Kota', 'Luar Kota')");
+            // GENDEC & OMKABA tidak punya sub kategori -> selalu 'Tidak Ada'. Kategori lain yang tidak valid -> 'Dalam Kota'.
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Tidak Ada' WHERE kategori_laporan IN ('GENDEC', 'OMKABA') AND sub_kategori <> 'Tidak Ada'");
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE kategori_laporan NOT IN ('GENDEC', 'OMKABA') AND sub_kategori NOT IN ('Dalam Kota', 'Luar Kota')");
         } catch (Exception $e) {}
 
         $kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : 'COP';
@@ -128,22 +134,29 @@ class AdminController {
         $sub = isset($_GET['sub']) ? trim($_GET['sub']) : '';
         $keyword = isset($_GET['keyword']) ? trim($_GET['keyword']) : '';
 
-        if (empty($kategori) || empty($sub) || empty($keyword)) {
+        // GENDEC & OMKABA tidak punya sub kategori, jadi sub tidak wajib dan tidak ikut memfilter.
+        $isGendec = in_array($kategori, ['GENDEC', 'OMKABA'], true);
+
+        if (empty($kategori) || (empty($sub) && !$isGendec) || empty($keyword)) {
             echo json_encode([]);
             exit;
         }
 
         $searchParam = "%{$keyword}%";
         
+        $subSql = $isGendec ? "" : " AND rm.sub_kategori = ? ";
         $stmt = $pdo->prepare("SELECT rm.id_report, rm.nama_kapal, rm.tanggal_pemeriksaan, rm.waktu_upload, u.nama_lengkap 
                                FROM reports_master rm 
                                JOIN users u ON rm.id_user = u.id_user 
-                               WHERE rm.kategori_laporan = ? AND rm.sub_kategori = ? AND rm.status = 'selesai' 
+                               WHERE rm.kategori_laporan = ? " . $subSql . " AND rm.status = 'selesai' 
                                AND (rm.nama_kapal LIKE ? OR u.nama_lengkap LIKE ? OR rm.tanggal_pemeriksaan LIKE ? OR rm.waktu_upload LIKE ?)
                                ORDER BY rm.tanggal_pemeriksaan DESC, rm.waktu_upload DESC 
                                LIMIT 30"); 
-                               
-        $stmt->execute([$kategori, $sub, $searchParam, $searchParam, $searchParam, $searchParam]);
+
+        $params = [$kategori];
+        if (!$isGendec) { $params[] = $sub; }
+        array_push($params, $searchParam, $searchParam, $searchParam, $searchParam);
+        $stmt->execute($params);
         $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         header('Content-Type: application/json');

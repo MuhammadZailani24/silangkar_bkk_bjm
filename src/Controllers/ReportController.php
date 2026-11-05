@@ -238,7 +238,9 @@ class ReportController {
         switch ($kategori) {
             case 'GENDEC':
                 return [
-                    'Laporan GENDEC' => true
+                    'Laporan GENDEC' => true,
+                    'Cargo Manifest' => true,
+                    'Manifest Penumpang' => true
                 ];
             case 'OMKABA':
                 return [

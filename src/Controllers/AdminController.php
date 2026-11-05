@@ -124,10 +124,49 @@ class AdminController {
     }
 
     public static function searchReportsApi($pdo) {
-        if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
-            http_response_code(403);
-            echo json_encode(['error' => 'Unauthorized']);
+        // ===== PENGAMAN OUTPUT JSON (agar aman di server NAS) =====
+        // Buang semua output liar (warning/notice PHP, spasi, BOM dari file include) sebelum JSON dikirim,
+        // karena satu karakter nyasar saja membuat res.json() di browser gagal tanpa pesan.
+        while (ob_get_level() > 0) { ob_end_clean(); }
+        ob_start();
+        @ini_set('display_errors', '0');
+
+        $jsonOut = function ($payload, $status = 200) {
+            while (ob_get_level() > 0) { ob_end_clean(); }
+            if (!headers_sent()) {
+                http_response_code($status);
+                header('Content-Type: application/json; charset=utf-8');
+                // Cegah cache dari browser / reverse proxy NAS agar hasil pencarian selalu baru
+                header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+                header('Pragma: no-cache');
+                header('X-Content-Type-Options: nosniff');
+            }
+            // Data dengan encoding rusak (charset DB NAS beda dengan lokal) membuat json_encode() mengembalikan false
+            $flags = 0;
+            if (defined('JSON_INVALID_UTF8_SUBSTITUTE')) {
+                $flags |= JSON_INVALID_UTF8_SUBSTITUTE;
+            } elseif (defined('JSON_PARTIAL_OUTPUT_ON_ERROR')) {
+                $flags |= JSON_PARTIAL_OUTPUT_ON_ERROR;
+            }
+            $json = json_encode($payload, $flags);
+            if ($json === false) {
+                http_response_code(500);
+                $json = json_encode([
+                    'error'  => 'Gagal membentuk JSON dari data hasil pencarian.',
+                    'code'   => 'JSON_ENCODE_FAILED',
+                    'detail' => json_last_error_msg()
+                ]);
+            }
+            echo $json;
             exit;
+        };
+
+        if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
+            $jsonOut([
+                'error'  => 'Sesi login habis atau Anda tidak berhak mengakses pencarian. Silakan login ulang.',
+                'code'   => 'UNAUTHORIZED',
+                'detail' => 'role di session: ' . (isset($_SESSION['role']) ? $_SESSION['role'] : '(kosong)')
+            ], 403);
         }
 
         $kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : '';
@@ -138,30 +177,36 @@ class AdminController {
         $isGendec = in_array($kategori, ['GENDEC', 'OMKABA'], true);
 
         if (empty($kategori) || (empty($sub) && !$isGendec) || empty($keyword)) {
-            echo json_encode([]);
-            exit;
+            $jsonOut([]);
         }
 
-        $searchParam = "%{$keyword}%";
-        
-        $subSql = $isGendec ? "" : " AND rm.sub_kategori = ? ";
-        $stmt = $pdo->prepare("SELECT rm.id_report, rm.nama_kapal, rm.tanggal_pemeriksaan, rm.waktu_upload, u.nama_lengkap 
-                               FROM reports_master rm 
-                               JOIN users u ON rm.id_user = u.id_user 
-                               WHERE rm.kategori_laporan = ? " . $subSql . " AND rm.status = 'selesai' 
-                               AND (rm.nama_kapal LIKE ? OR u.nama_lengkap LIKE ? OR rm.tanggal_pemeriksaan LIKE ? OR rm.waktu_upload LIKE ?)
-                               ORDER BY rm.tanggal_pemeriksaan DESC, rm.waktu_upload DESC 
-                               LIMIT 30"); 
+        try {
+            $searchParam = "%{$keyword}%";
 
-        $params = [$kategori];
-        if (!$isGendec) { $params[] = $sub; }
-        array_push($params, $searchParam, $searchParam, $searchParam, $searchParam);
-        $stmt->execute($params);
-        $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $subSql = $isGendec ? "" : " AND rm.sub_kategori = ? ";
+            $stmt = $pdo->prepare("SELECT rm.id_report, rm.nama_kapal, rm.tanggal_pemeriksaan, rm.waktu_upload, u.nama_lengkap 
+                                   FROM reports_master rm 
+                                   JOIN users u ON rm.id_user = u.id_user 
+                                   WHERE rm.kategori_laporan = ? " . $subSql . " AND rm.status = 'selesai' 
+                                   AND (rm.nama_kapal LIKE ? OR u.nama_lengkap LIKE ? OR rm.tanggal_pemeriksaan LIKE ? OR rm.waktu_upload LIKE ?)
+                                   ORDER BY rm.tanggal_pemeriksaan DESC, rm.waktu_upload DESC 
+                                   LIMIT 30"); 
 
-        header('Content-Type: application/json');
-        echo json_encode($results);
-        exit;
+            $params = [$kategori];
+            if (!$isGendec) { $params[] = $sub; }
+            array_push($params, $searchParam, $searchParam, $searchParam, $searchParam);
+            $stmt->execute($params);
+            $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            $jsonOut($results);
+        } catch (\Throwable $e) {
+            error_log('[searchReportsApi] ' . $e->getMessage());
+            $jsonOut([
+                'error'  => 'Query pencarian di database gagal dijalankan.',
+                'code'   => 'DB_ERROR',
+                'detail' => $e->getMessage()
+            ], 500);
+        }
     }
 
     public static function exportReports($pdo) {

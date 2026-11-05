@@ -993,6 +993,99 @@ if ($pegawai) {
             window.addEventListener('DOMContentLoaded', () => updateDarkModeButton(true));
         }
 
+        // ===== LIVE SEARCH: helper alamat & diagnosa error (ditambahkan) =====
+        // Alamat API dipaksa SAMA-ORIGIN (hanya path dari BASE_URL). Jika BASE_URL berisi host/IP/protokol lain
+        // (mis. http://localhost atau IP lokal, sementara NAS diakses lewat domain/https), fetch akan diblokir
+        // oleh browser (CORS / mixed content) dan live search mati tanpa pesan.
+        const searchApiBase = (function () {
+            const raw = <?= json_encode((string) BASE_URL) ?>;
+            try { return new URL(raw, window.location.origin).pathname.replace(/\/+$/, ''); }
+            catch (e) { return String(raw).replace(/^https?:\/\/[^\/]+/i, '').replace(/\/+$/, ''); }
+        })();
+        let searchReqId = 0;
+
+        function makeSearchError(message, hint) {
+            const err = new Error(message);
+            err.hint = hint || '';
+            return err;
+        }
+
+        function parseSearchResponse(res, text, url) {
+            const clean = String(text || '').replace(/^\uFEFF/, '').trim();
+            let data = null, isJson = false;
+            try { data = JSON.parse(clean); isJson = true; } catch (e) {}
+            const snippet = clean.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').substring(0, 160);
+
+            if (isJson && data && !Array.isArray(data) && data.error) {
+                throw makeSearchError(
+                    data.error + (data.code ? ' [' + data.code + ']' : ''),
+                    data.detail ? 'Detail server: ' + data.detail : ''
+                );
+            }
+            if (res.status === 404) {
+                throw makeSearchError(
+                    'Alamat API pencarian tidak ditemukan (HTTP 404).',
+                    'Pastikan route API terdaftar di index.php dan URL rewrite (.htaccess / nginx try_files) aktif di server NAS. URL: ' + url
+                );
+            }
+            if (res.status === 401 || res.status === 403) {
+                throw makeSearchError('Akses ditolak (HTTP ' + res.status + '). Sesi login kemungkinan habis, silakan login ulang.', '');
+            }
+            if (res.status >= 500) {
+                throw makeSearchError(
+                    'Server NAS mengalami error (HTTP ' + res.status + ').',
+                    (res.status === 502 || res.status === 504 ? 'PHP-FPM / reverse proxy NAS tidak merespons. ' : 'Cek log error PHP di NAS. ') + (snippet ? 'Respons: ' + snippet : '')
+                );
+            }
+            if (!res.ok) {
+                throw makeSearchError('Server membalas HTTP ' + res.status + '.', snippet ? 'Respons: ' + snippet : '');
+            }
+            if (!isJson) {
+                if (res.redirected && /login/i.test(res.url || '')) {
+                    throw makeSearchError('Anda diarahkan ke halaman login. Sesi habis, silakan login ulang.', '');
+                }
+                throw makeSearchError(
+                    'Respons server bukan JSON yang valid.',
+                    'Kemungkinan ada PHP warning/error atau halaman HTML dikembalikan. Awal respons: ' + (snippet || '(kosong)')
+                );
+            }
+            if (!Array.isArray(data)) {
+                throw makeSearchError('Format data dari server tidak dikenali.', 'Awal respons: ' + snippet);
+            }
+            return data;
+        }
+
+        function showSearchError(err) {
+            let message = (err && err.message) ? err.message : 'Terjadi kesalahan tidak diketahui.';
+            let hint = (err && err.hint) ? err.hint : '';
+            if (err instanceof TypeError) {
+                // fetch() gagal total sebelum ada respons dari server
+                message = 'Gagal menghubungi server pencarian.';
+                hint = 'Penyebab umum: koneksi ke NAS terputus, diblokir CORS / mixed content (halaman https memanggil http), atau sertifikat SSL bermasalah. Halaman: '
+                     + window.location.origin + ' | API: ' + window.location.origin + searchApiBase;
+            }
+            searchResults.innerHTML = '';
+            const box = document.createElement('div');
+            box.className = 'search-empty';
+            box.style.color = '#b91c1c';
+            box.style.fontStyle = 'normal';
+            box.style.textAlign = 'left';
+            const t = document.createElement('div');
+            t.style.fontWeight = '700';
+            t.textContent = '⚠️ Live search gagal: ' + message;
+            box.appendChild(t);
+            if (hint) {
+                const h = document.createElement('div');
+                h.style.fontSize = '12px';
+                h.style.marginTop = '6px';
+                h.style.wordBreak = 'break-word';
+                h.textContent = hint;
+                box.appendChild(h);
+            }
+            searchResults.appendChild(box);
+            searchResults.classList.add('show');
+        }
+
         const searchInput = document.getElementById('realtimeSearch');
         const searchResults = document.getElementById('searchResults');
         
@@ -1011,11 +1104,13 @@ if ($pegawai) {
                 debounceTimer = setTimeout(() => {
                     const kategori = '<?= urlencode($kategori) ?>';
                     const sub = '<?= (in_array($kategori, $kategoriTanpaSub, true) || !isset($subKategori)) ? '' : urlencode($subKategori) ?>'; 
-                    const url = `<?= BASE_URL ?>/search-reports-api?kategori=${kategori}&sub=${sub}&keyword=${encodeURIComponent(keyword)}`;
+                    const url = `${searchApiBase}/search-reports-api?kategori=${kategori}&sub=${sub}&keyword=${encodeURIComponent(keyword)}&_=${Date.now()}`;
                     
-                    fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-                        .then(res => res.json())
+                    const myReq = ++searchReqId;
+                    fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+                        .then(res => res.text().then(text => parseSearchResponse(res, text, url)))
                         .then(data => {
+                            if (myReq !== searchReqId) return; // abaikan respons lama yang datang terlambat
                             searchResults.innerHTML = '';
                             
                             if (data.length > 0) {
@@ -1044,7 +1139,11 @@ if ($pegawai) {
                             
                             searchResults.classList.add('show');
                         })
-                        .catch(err => console.error('Error in AJAX Search:', err));
+                        .catch(err => {
+                            if (myReq !== searchReqId) return;
+                            console.error('Error in AJAX Search:', err, err && err.hint ? err.hint : '');
+                            showSearchError(err);
+                        });
                 }, 300); 
             });
 

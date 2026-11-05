@@ -7,6 +7,44 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once __DIR__ . '/../../src/Models/Report.php';
 global $pdo;
 
+// ==========================================================================
+// AUTO PATCH DATABASE (khusus GENDEC)
+// Mencari kolom `jenis_syarat` di database aktif. Jika tipenya ENUM/SET atau
+// VARCHAR yang terlalu pendek (sehingga menolak "Cargo Manifest" &
+// "Manifest Penumpang"), kolom otomatis diubah menjadi VARCHAR(150).
+// Data lama tidak hilang. Berjalan sekali per sesi, gagal pun halaman tetap jalan.
+// ==========================================================================
+if (!function_exists('gendec_auto_patch_db')) {
+    function gendec_auto_patch_db($pdo) {
+        if (!empty($_SESSION['_gendec_patch_ok'])) return;
+        try {
+            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') return;
+
+            $cols = $pdo->query(
+                "SELECT TABLE_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE, COLUMN_DEFAULT
+                   FROM information_schema.COLUMNS
+                  WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'jenis_syarat'"
+            )->fetchAll(PDO::FETCH_ASSOC);
+
+            foreach ($cols as $c) {
+                $tipe  = strtolower($c['DATA_TYPE']);
+                $panjang = (int)$c['CHARACTER_MAXIMUM_LENGTH'];
+                $perlu = in_array($tipe, ['enum', 'set'], true)
+                      || (in_array($tipe, ['varchar', 'char'], true) && $panjang < 100);
+                if (!$perlu) continue;
+
+                $tabel = str_replace('`', '``', $c['TABLE_NAME']);
+                $null  = ($c['IS_NULLABLE'] === 'YES') ? 'NULL' : 'NOT NULL';
+                $def   = ($c['COLUMN_DEFAULT'] !== null) ? ' DEFAULT ' . $pdo->quote($c['COLUMN_DEFAULT']) : '';
+                $pdo->exec("ALTER TABLE `{$tabel}` MODIFY `jenis_syarat` VARCHAR(150) {$null}{$def}");
+            }
+            $_SESSION['_gendec_patch_ok'] = true;
+        } catch (Throwable $e) {
+            error_log('[SILANGKAR] Auto patch GENDEC gagal: ' . $e->getMessage());
+        }
+    }
+}
+
 $id_draft = $_GET['id_draft'] ?? '';
 $draft_data = null;
 $uploaded_files = [];
@@ -80,6 +118,17 @@ if ($kategori === 'SSCC') {
     }
 } else {
     $rules = ReportController::getRules($kategori, $sub);
+}
+
+// GENDEC: syarat lama dipertahankan + tambah Cargo Manifest & Manifest Penumpang
+if ($kategori === 'GENDEC') {
+    gendec_auto_patch_db($pdo);
+    if (!is_array($rules)) { $rules = []; }
+    foreach (['Cargo Manifest', 'Manifest Penumpang'] as $syarat_baru) {
+        if (!array_key_exists($syarat_baru, $rules)) {
+            $rules[$syarat_baru] = true; // true = Wajib, ubah ke false jika ingin Opsional
+        }
+    }
 }
 ?>
 <!DOCTYPE html>

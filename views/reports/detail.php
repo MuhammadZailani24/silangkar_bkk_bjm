@@ -711,6 +711,11 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
                 
                 <select name="jenis_syarat" class="form-control" required>
                     <option value="">-- Pilih Jenis Syarat --</option>
+                    <?php if (($report->kategori_laporan ?? '') === 'GENDEC'): ?>
+                    <option value="Laporan GENDEC">Laporan GENDEC</option>
+                    <option value="Cargo Manifest">Cargo Manifest</option>
+                    <option value="Manifest Penumpang">Manifest Penumpang</option>
+                    <?php endif; ?>
                     <option value="Permohonan Agen">Permohonan Agen</option>
                     <option value="Surat Tugas">Surat Tugas</option>
                     <option value="Berita Acara Pemeriksaan">Berita Acara Pemeriksaan</option>

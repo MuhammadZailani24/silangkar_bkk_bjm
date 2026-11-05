@@ -322,7 +322,7 @@ if (session_status() === PHP_SESSION_NONE) {
         }
         .card-modul:hover { background-color: #f0fdfa !important; transform: translateY(-6px); box-shadow: var(--shadow-card-hover); }
         .card-modul.active { box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.35), var(--shadow-card-hover); }
-        .card-modul img { width: 90px; height: 90px; object-fit: contain; margin-bottom: 14px; transition: transform 0.4s; }
+        .card-modul img { display: block; width: 90px; height: 90px; object-fit: contain; margin: 0 auto 14px auto; transition: transform 0.4s; }
         .card-modul:hover img { transform: scale(1.08); }
         .card-modul h3 { color: var(--g-900); margin: 8px 0 6px 0; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
         .card-modul p { color: #475569; font-size: 12px; margin: 0; line-height: 1.6; }
@@ -472,10 +472,9 @@ if (session_status() === PHP_SESSION_NONE) {
 
             <!-- COP -->
             <div class="card-modul" onclick="toggleWilayah(event, this)">
-                <span class="subtitle">Kategori Utama</span>
                 <img src="<?= BASE_URL ?>/assets/img/logo_cop.webp" alt="COP">
                 <h3>COP</h3>
-                <p>Certificate of Pratique<br>Klik untuk memilih Wilayah Kerja</p>
+                <p>Certificate of Pratique</p>
                 <div class="wilayah-options">
                     <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('COP') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">NON RPL</a>
                     <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('COP') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">RPL</a>
@@ -484,10 +483,9 @@ if (session_status() === PHP_SESSION_NONE) {
 
             <!-- PHQC 14+ -->
             <div class="card-modul" onclick="toggleWilayah(event, this)">
-                <span class="subtitle">Kategori Utama</span>
                 <img src="<?= BASE_URL ?>/assets/img/logo_phqc14+.webp" alt="PHQC 14+">
                 <h3>PHQC 14+</h3>
-                <p>Port Health Quarantine Clearance<br>Klik untuk memilih Wilayah Kerja</p>
+                <p>Port Health Quarantine Clearance</p>
                 <div class="wilayah-options">
                     <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('PHQC 14+') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">NON RPL</a>
                     <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('PHQC 14+') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">RPL</a>
@@ -496,10 +494,9 @@ if (session_status() === PHP_SESSION_NONE) {
 
             <!-- SSCEC -->
             <div class="card-modul" onclick="toggleWilayah(event, this)">
-                <span class="subtitle">Kategori Utama</span>
                 <img src="<?= BASE_URL ?>/assets/img/logo_sscec.webp" alt="SSCEC">
                 <h3>SSCEC</h3>
-                <p>Ship Sanitation Control Exemption<br>Klik untuk memilih Wilayah Kerja</p>
+                <p>Ship Sanitation Control Exemption</p>
                 <div class="wilayah-options">
                     <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCEC') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">NON RPL</a>
                     <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCEC') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">RPL</a>
@@ -508,10 +505,9 @@ if (session_status() === PHP_SESSION_NONE) {
 
             <!-- SSCC -->
             <div class="card-modul" onclick="toggleWilayah(event, this)">
-                <span class="subtitle">Kategori Utama</span>
                 <img src="<?= BASE_URL ?>/assets/img/logo_sscc.webp" alt="SSCC">
                 <h3>SSCC</h3>
-                <p>Ship Sanitation Control Certificate<br>Klik untuk memilih Wilayah Kerja</p>
+                <p>Ship Sanitation Control Certificate</p>
                 <div class="wilayah-options">
                     <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCC') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">NON RPL</a>
                     <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SSCC') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">RPL</a>
@@ -520,10 +516,9 @@ if (session_status() === PHP_SESSION_NONE) {
 
             <!-- SP3K -->
             <div class="card-modul" onclick="toggleWilayah(event, this)">
-                <span class="subtitle">Kategori Utama</span>
                 <img src="<?= BASE_URL ?>/assets/img/logo_sp3k.webp" alt="SP3K">
                 <h3>SP3K</h3>
-                <p>Sertifikat Pengawasan Obat & Alat<br>Klik untuk memilih Wilayah Kerja</p>
+                <p>Sertifikat Pengawasan Obat-Obatann Dan Alat Kesehatan Kapal</p>
                 <div class="wilayah-options">
                     <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SP3K') ?>&sub=<?= urlencode('Dalam Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">NON RPL</a>
                     <a href="<?= BASE_URL ?>/form-input?kategori=<?= urlencode('SP3K') ?>&sub=<?= urlencode('Luar Kota') ?>" class="btn-wilayah" onclick="event.stopPropagation()">RPL</a>
@@ -531,19 +526,17 @@ if (session_status() === PHP_SESSION_NONE) {
             </div>
             
             <!-- OMKABA -->
-            <div class="card-modul" onclick="window.location.href='<?= BASE_URL ?>/form-input?kategori=OMKABA&sub=<?= urlencode('Tidak Ada') ?>'" style="border-top-color: #3b82f6;">
-                <span class="subtitle" style="color: #3B82f6;">Kategori Utama</span>
+            <div class="card-modul" onclick="window.location.href='<?= BASE_URL ?>/form-input?kategori=OMKABA&sub=<?= urlencode('Tidak Ada') ?>'" style="border-top-color: #0d9488;">
                 <img src="<?= BASE_URL ?>/assets/img/logo_omkaba.webp" alt="OMKABA">
                 <h3 style="color: #1e3a8a;">OMKABA</h3>
-                <p>Pengawasan OMKABA<br>Klik untuk langsung input data</p>
+                <p>Pengawasan Obat, Makanan, Kosmetik, Alat Kesehatan, dan Bahan Adiktif</p>
             </div>
 
             <!-- GENDEC Ditaruh Terakhir / Paling Kanan -->
-            <div class="card-modul" onclick="window.location.href='<?= BASE_URL ?>/form-input?kategori=GENDEC&sub=Tidak Ada'" style="border-top-color: #3b82f6;">
-                <span class="subtitle" style="color: #3b82f6;">Kategori Utama</span>
+            <div class="card-modul" onclick="window.location.href='<?= BASE_URL ?>/form-input?kategori=GENDEC&sub=Tidak Ada'" style="border-top-color: #0d9488;">
                 <img src="<?= BASE_URL ?>/assets/img/logo_gendec.webp" alt="GENDEC">
                 <h3 style="color: #1e3a8a;">GENDEC</h3>
-                <p>General Declaration<br>Klik untuk langsung input data</p>
+                <p>General Declaration</p>
             </div>
 
         </div>

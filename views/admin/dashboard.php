@@ -745,7 +745,7 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
                 <span class="subtitle" style="color: #16a34a;">Laporan Pemeriksaan</span>
                <img src="<?= BASE_URL ?>/assets/img/logo_sp3k.webp" alt="SP3K">
                 <h3>SP3K</h3>
-                <p>Sertifikat Pengawasan Obat & Alat<br>Balai Kekarantinaan Kesehatan Kelas I Banjarmasin</p>
+                <p>Sertifikat Pengawasan Obat-Obatan Dan Alat Kesehatan Kapal<br>Balai Kekarantinaan Kesehatan Kelas I Banjarmasin</p>
             </a>
 
             <!-- OMKABA -->
@@ -753,7 +753,7 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
                 <span class="subtitle" style="color: #f97316;">Laporan Pemeriksaan</span>
                  <img src="<?= BASE_URL ?>/assets/img/logo_omkaba.webp" alt="OMKABA">
                 <h3>OMKABA</h3>
-                <p>Pengawasan OMKABA<br>Balai Kekarantinaan Kesehatan Kelas I Banjarmasin</p>
+                <p>Pengawasan Obat, Makanan, Kosmetik, Alat Kesehatan, dan Bahan Adiktif<br>Balai Kekarantinaan Kesehatan Kelas I Banjarmasin</p>
             </a>
 
             <!-- GENDEC Ditaruh Terakhir / Paling Kanan -->

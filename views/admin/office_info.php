@@ -3,36 +3,76 @@ $active_page = 'office';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-// Siapkan data untuk Chart.js 
+
+date_default_timezone_set('Asia/Makassar');
+$tahunAktif = (int)($tahunBerjalan ?? date('Y'));
+
+// Siapkan data untuk Chart.js beserta detail breakdown per kategori & RPL / NON RPL
 $labels = [];
 $totals = [];
+$chartDetails = [];
+
 if (!empty($chartData)) {
     foreach ($chartData as $row) {
         $labels[] = $row['nama_wilayah'];
         $totals[] = (int)$row['total_upload'];
+        $chartDetails[] = [
+            'nama_wilayah'  => $row['nama_wilayah'],
+            'total_upload'  => (int)$row['total_upload'],
+            'total_rpl'     => (int)($row['total_rpl'] ?? 0),
+            'total_non_rpl' => (int)($row['total_non_rpl'] ?? 0),
+            'total_khusus'  => (int)($row['total_khusus'] ?? 0),
+            'categories'    => $row['categories'] ?? []
+        ];
     }
 }
 
-// Fungsi bantu format tanggal
+$summary = $globalSummary ?? [
+    'tahun_berjalan' => $tahunAktif,
+    'total_laporan'  => 0,
+    'total_rpl'      => 0,
+    'total_non_rpl'  => 0,
+    'total_khusus'   => 0,
+    'total_pegawai'  => 0,
+    'total_draft'    => 0,
+    'per_kategori'   => []
+];
+
 function formatTanggalIndo($datetime) {
     return date('d M Y, H:i', strtotime($datetime)) . ' WITA';
+}
+
+function getBadgeAksi($aksi) {
+    switch ($aksi) {
+        case 'USER_BARU':
+            return ['label' => '🆕 User Baru', 'class' => 'act-user'];
+        case 'BUAT_FOLDER':
+            return ['label' => '📁 Buat Folder', 'class' => 'act-folder'];
+        case 'UBAH_FOLDER':
+            return ['label' => '📝 Ubah Folder', 'class' => 'act-folder'];
+        case 'GANTI_FILE':
+            return ['label' => '🔄 Ganti / Tambah File', 'class' => 'act-replace'];
+        case 'HAPUS_FILE':
+            return ['label' => '🗑️ Hapus File', 'class' => 'act-delete'];
+        case 'HAPUS_FOLDER':
+            return ['label' => '❌ Hapus Folder', 'class' => 'act-delete'];
+        case 'UPLOAD_LAPORAN':
+        default:
+            return ['label' => '✅ Upload Laporan', 'class' => 'act-upload'];
+    }
 }
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <!-- PENTING: Meta Viewport agar tampilan responsif di perangkat mobile -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Beranda & Statistik - SILANGKAR</title>
+    <title>Beranda & Statistik (<?= $tahunAktif ?>) - SILANGKAR</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/img/ikon_web.jpeg">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
-        /* ================================================= */
-        /* TOKEN WARNA (palet hijau asli, tidak diganti)     */
-        /* ================================================= */
         :root {
             --g-900: #064e3b;
             --g-800: #065f46;
@@ -67,7 +107,6 @@ function formatTanggalIndo($datetime) {
 
         :focus-visible { outline: 2px solid var(--g-400); outline-offset: 2px; }
 
-        /* Overlay untuk Sidebar di Mobile */
         .sidebar-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(6, 78, 59, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); z-index: 99; opacity: 0; transition: opacity 0.3s ease; }
         .sidebar-overlay.show { display: block; opacity: 1; }
 
@@ -272,7 +311,7 @@ function formatTanggalIndo($datetime) {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 26px;
+            margin-bottom: 24px;
             flex-wrap: wrap;
             gap: 15px;
             padding: 14px 18px;
@@ -283,10 +322,24 @@ function formatTanggalIndo($datetime) {
             border-radius: 20px;
             box-shadow: var(--shadow-card);
         }
-        .top-header-left { display: flex; align-items: center; gap: 15px; }
+        .top-header-left { display: flex; align-items: center; gap: 15px; flex-wrap: wrap; }
         .mobile-toggle-btn { display: none; background: var(--g-700); color: white; border: none; padding: 9px 14px; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 700; font-family: inherit; }
 
         .top-title { color: var(--g-900); margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+
+        .year-lock-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+            color: var(--g-900);
+            border: 1px solid rgba(5, 150, 105, 0.25);
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.01em;
+        }
 
         .btn-dark-mode {
             background: linear-gradient(135deg, var(--g-700), var(--g-600));
@@ -308,6 +361,140 @@ function formatTanggalIndo($datetime) {
             background: linear-gradient(135deg, var(--g-600), var(--g-500));
             transform: translateY(-2px);
             box-shadow: 0 12px 22px -8px rgba(4, 120, 87, 0.7);
+        }
+
+        /* ================================================= */
+        /* RINGKASAN INFORMASI (KPI & PER KATEGORI)          */
+        /* ================================================= */
+        .summary-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 18px;
+            margin-bottom: 24px;
+        }
+        .kpi-card {
+            background: #ffffff;
+            border-radius: 20px;
+            border: 1px solid var(--line);
+            border-left: 5px solid var(--g-600);
+            padding: 20px 22px;
+            box-shadow: var(--shadow-card);
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .kpi-card:hover {
+            transform: translateY(-3px);
+            box-shadow: var(--shadow-card-hover);
+        }
+        .kpi-card.rpl { border-left-color: #0284c7; }
+        .kpi-card.non-rpl { border-left-color: #10b981; }
+        .kpi-card.khusus { border-left-color: #8b5cf6; }
+
+        .kpi-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+        .kpi-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .kpi-icon {
+            font-size: 18px;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: var(--g-50);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .kpi-value {
+            font-size: 28px;
+            font-weight: 800;
+            color: var(--g-900);
+            line-height: 1.15;
+            margin: 2px 0 6px 0;
+            font-variant-numeric: tabular-nums;
+        }
+        .kpi-sub {
+            font-size: 12px;
+            color: #64748b;
+            font-weight: 500;
+        }
+
+        /* Ringkasan Per Kategori */
+        .cat-summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+            gap: 14px;
+            margin-top: 14px;
+        }
+        .cat-mini-card {
+            background: #f8fafc;
+            border: 1px solid var(--line);
+            border-top: 3px solid var(--g-600);
+            border-radius: 16px;
+            padding: 14px 16px;
+            transition: all 0.25s ease;
+        }
+        .cat-mini-card:hover {
+            background: var(--g-50);
+            transform: translateY(-2px);
+        }
+        .cat-mini-card.khusus { border-top-color: #3b82f6; }
+        .cat-mini-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+        .cat-mini-name {
+            font-size: 13px;
+            font-weight: 800;
+            color: var(--g-900);
+        }
+        .cat-mini-total {
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--g-700);
+            font-variant-numeric: tabular-nums;
+        }
+        .cat-mini-card.khusus .cat-mini-total { color: #2563eb; }
+        .cat-split-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .pill-rpl {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: #e0f2fe;
+            color: #0369a1;
+        }
+        .pill-nonrpl {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: #d1fae5;
+            color: #065f46;
+        }
+        .pill-khusus {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: #dbeafe;
+            color: #1e40af;
         }
 
         /* Kartu Konten */
@@ -338,13 +525,15 @@ function formatTanggalIndo($datetime) {
             letter-spacing: -0.01em;
             display: flex;
             align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
             gap: 10px;
         }
-        .content-card p { color: #475569; line-height: 1.65; margin: 0 0 15px 0; font-size: 14px; max-width: 72ch; }
+        .content-card p { color: #475569; line-height: 1.65; margin: 0 0 15px 0; font-size: 14px; max-width: 78ch; }
 
         /* SCROLL BOX & RESPONSIVE TABLE */
         .table-scroll-container {
-            max-height: 320px;
+            max-height: 400px;
             overflow-x: auto;
             overflow-y: auto;
             border-radius: 16px;
@@ -359,14 +548,14 @@ function formatTanggalIndo($datetime) {
         .table-scroll-container::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
         .table-scroll-container::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
-        .info-table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 0; min-width: 600px; }
-        .info-table th, .info-table td { padding: 14px 18px; text-align: left; border-bottom: 1px solid rgba(6, 95, 70, 0.07); font-size: 14px; }
+        .info-table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 0; min-width: 780px; }
+        .info-table th, .info-table td { padding: 13px 16px; text-align: left; border-bottom: 1px solid rgba(6, 95, 70, 0.07); font-size: 13.5px; vertical-align: middle; }
         .info-table tbody tr:last-child td { border-bottom: none; }
 
         .info-table th {
             color: var(--g-800);
             font-weight: 700;
-            font-size: 13px;
+            font-size: 12.5px;
             letter-spacing: 0.01em;
             position: sticky;
             top: 0;
@@ -382,20 +571,33 @@ function formatTanggalIndo($datetime) {
         .badge {
             background: var(--g-100);
             color: var(--g-800);
-            padding: 5px 12px 5px 10px;
+            padding: 4px 10px;
             border-radius: 999px;
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: 700;
             display: inline-flex;
             align-items: center;
-            gap: 7px;
+            gap: 6px;
             white-space: nowrap;
         }
-        .badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--g-500); }
 
-        /* ================================================= */
-        /* CSS RESPONSIVE (MOBILE FRIENDLY)                  */
-        /* ================================================= */
+        /* Badge Jenis Aktivitas User */
+        .act-badge {
+            padding: 5px 11px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+        }
+        .act-upload  { background: #d1fae5; color: #065f46; }
+        .act-folder  { background: #e0f2fe; color: #0369a1; }
+        .act-replace { background: #fef3c7; color: #92400e; }
+        .act-delete  { background: #fee2e2; color: #991b1b; }
+        .act-user    { background: #ede9fe; color: #5b21b6; }
+
         @media (max-width: 768px) {
             .mobile-toggle-btn { display: inline-block; }
             .sidebar { position: fixed; top: 0; left: -300px; height: 100vh; z-index: 1001; width: 280px !important; }
@@ -411,6 +613,12 @@ function formatTanggalIndo($datetime) {
 
             .btn-dark-mode { width: 100%; justify-content: center; }
             .content-card { padding: 20px 16px; border-radius: 18px; }
+            .summary-kpi-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+            .cat-summary-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+        }
+
+        @media (max-width: 480px) {
+            .summary-kpi-grid, .cat-summary-grid { grid-template-columns: 1fr; }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -430,9 +638,35 @@ function formatTanggalIndo($datetime) {
             border-color: #334155;
             box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.6);
         }
-        body.dark-mode .top-title {
-            color: #f8fafc !important;
+        body.dark-mode .top-title { color: #f8fafc !important; }
+        body.dark-mode .year-lock-badge {
+            background: rgba(16, 185, 129, 0.18);
+            color: #6ee7b7;
+            border-color: rgba(52, 211, 153, 0.35);
         }
+        body.dark-mode .kpi-card {
+            background-color: #1e293b !important;
+            border-top-color: #334155 !important;
+            border-right-color: #334155 !important;
+            border-bottom-color: #334155 !important;
+            box-shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.6) !important;
+        }
+        body.dark-mode .kpi-label { color: #94a3b8 !important; }
+        body.dark-mode .kpi-value { color: #f8fafc !important; }
+        body.dark-mode .kpi-sub { color: #cbd5e1 !important; }
+        body.dark-mode .kpi-icon { background: rgba(16, 185, 129, 0.15) !important; }
+
+        body.dark-mode .cat-mini-card {
+            background-color: #0f172a !important;
+            border-color: #334155 !important;
+        }
+        body.dark-mode .cat-mini-name { color: #f1f5f9 !important; }
+        body.dark-mode .cat-mini-total { color: #34d399 !important; }
+        body.dark-mode .cat-mini-card.khusus .cat-mini-total { color: #60a5fa !important; }
+        body.dark-mode .pill-rpl { background: rgba(2, 132, 199, 0.22); color: #7dd3fc; }
+        body.dark-mode .pill-nonrpl { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+        body.dark-mode .pill-khusus { background: rgba(59, 130, 246, 0.22); color: #93c5fd; }
+
         body.dark-mode .content-card {
             background-color: #1e293b !important;
             border-left-color: #334155 !important;
@@ -452,43 +686,32 @@ function formatTanggalIndo($datetime) {
             border-color: #334155 !important;
             background: transparent !important;
         }
-        body.dark-mode .table-scroll-container::-webkit-scrollbar-track {
-            background: #0f172a !important;
-        }
-        body.dark-mode .table-scroll-container::-webkit-scrollbar-thumb {
-            background: #475569 !important;
-        }
+        body.dark-mode .table-scroll-container::-webkit-scrollbar-track { background: #0f172a !important; }
+        body.dark-mode .table-scroll-container::-webkit-scrollbar-thumb { background: #475569 !important; }
         body.dark-mode .info-table th {
             background-color: #111827 !important;
             color: #34d399 !important;
             border-bottom-color: #334155 !important;
         }
-        body.dark-mode .info-table td {
-            border-bottom-color: rgba(255, 255, 255, 0.05);
-        }
-        body.dark-mode .info-table tr:hover {
-            background-color: rgba(255, 255, 255, 0.03) !important;
-        }
+        body.dark-mode .info-table td { border-bottom-color: rgba(255, 255, 255, 0.05); }
+        body.dark-mode .info-table tr:hover { background-color: rgba(255, 255, 255, 0.03) !important; }
         body.dark-mode .btn-dark-mode {
             background: #34d399 !important;
             color: #064e3b !important;
             box-shadow: 0 8px 18px -8px rgba(52, 211, 153, 0.5);
         }
-        body.dark-mode .badge {
-            background: #064e3b !important;
-            color: #a7f3d0 !important;
-        }
-        body.dark-mode .badge::before {
-            background: #34d399;
-        }
+        body.dark-mode .badge { background: #064e3b !important; color: #a7f3d0 !important; }
+        body.dark-mode .act-upload  { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+        body.dark-mode .act-folder  { background: rgba(2, 132, 199, 0.22); color: #7dd3fc; }
+        body.dark-mode .act-replace { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+        body.dark-mode .act-delete  { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+        body.dark-mode .act-user    { background: rgba(139, 92, 246, 0.22); color: #c4b5fd; }
     </style>
 </head>
 <body>
 
-    <!-- Overlay Melayang Untuk Layar Mobile -->
     <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar()"></div>
 
-    <!-- Sidebar Utama -->
     <div class="sidebar" id="sidebar">
         <div>
             <div class="sidebar-header">
@@ -531,56 +754,140 @@ function formatTanggalIndo($datetime) {
         </div>
     </div>
 
-    <!-- Main Content -->
     <div class="main-content">
         <div class="top-header-flex">
-            <div class="top-header-left" style="display: flex; align-items: center; gap: 15px;">
-                <!-- Tombol Menu Mobile Khusus HP -->
+            <div class="top-header-left">
                 <button class="mobile-toggle-btn" onclick="toggleSidebar()">☰ Menu</button>
                 <h2 class="top-title">Beranda & Statistik Instansi</h2>
+                <span class="year-lock-badge" title="Data otomatis terkunci pada tahun berjalan dan reset ke 0 setiap 1 Januari">
+                    🔒 Tahun Berjalan: <?= $tahunAktif ?> (Reset Otomatis Awal Tahun)
+                </span>
             </div>
             <button onclick="toggleDarkMode()" id="darkModeBtn" class="btn-dark-mode">
                 🌙 Mode Gelap
             </button>
         </div>
 
+        <!-- RINGKASAN INFORMASI UTAMA (KPI CARDS - TERKUNCI TAHUN BERJALAN) -->
+        <div class="summary-kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-header">
+                    <span class="kpi-label">Total Laporan Terbit (<?= $tahunAktif ?>)</span>
+                    <span class="kpi-icon">📑</span>
+                </div>
+                <div class="kpi-value"><?= number_format($summary['total_laporan']) ?></div>
+                <div class="kpi-sub">Berkas selesai tahun <?= $tahunAktif ?> di <?= count($labels) ?> Wilker</div>
+            </div>
+
+            <div class="kpi-card rpl">
+                <div class="kpi-header">
+                    <span class="kpi-label">Pemeriksaan RPL (<?= $tahunAktif ?>)</span>
+                    <span class="kpi-icon">🚢</span>
+                </div>
+                <div class="kpi-value"><?= number_format($summary['total_rpl']) ?></div>
+                <div class="kpi-sub">Kategori Luar Kota (RPL)</div>
+            </div>
+
+            <div class="kpi-card non-rpl">
+                <div class="kpi-header">
+                    <span class="kpi-label">Pemeriksaan NON RPL (<?= $tahunAktif ?>)</span>
+                    <span class="kpi-icon">⚓</span>
+                </div>
+                <div class="kpi-value"><?= number_format($summary['total_non_rpl']) ?></div>
+                <div class="kpi-sub">Kategori Dalam Kota (NON RPL)</div>
+            </div>
+
+            <div class="kpi-card khusus">
+                <div class="kpi-header">
+                    <span class="kpi-label">OMKABA & GENDEC (<?= $tahunAktif ?>)</span>
+                    <span class="kpi-icon">📋</span>
+                </div>
+                <div class="kpi-value"><?= number_format($summary['total_khusus']) ?></div>
+                <div class="kpi-sub">Draft <?= $tahunAktif ?>: <?= number_format($summary['total_draft']) ?> | Pegawai: <?= number_format($summary['total_pegawai']) ?></div>
+            </div>
+        </div>
+
+        <!-- RINGKASAN DOKUMEN TERBIT PER KATEGORI (RPL VS NON RPL) -->
+        <div class="content-card" style="border-top-color: #059669; --hover-bg: #ecfdf5;">
+            <h3>
+                <span>📌 Ringkasan Penerbitan Dokumen per Kategori (Tahun <?= $tahunAktif ?>)</span>
+                <span class="year-lock-badge">Periode: Jan – Des <?= $tahunAktif ?></span>
+            </h3>
+            <p>Rekapitulasi dokumen terbit sepanjang tahun <strong><?= $tahunAktif ?></strong> pada seluruh wilayah kerja, dipisahkan berdasarkan <strong>RPL</strong> dan <strong>NON RPL</strong> (otomatis reset ke 0 pada awal tahun berikutnya).</p>
+            
+            <div class="cat-summary-grid">
+                <?php if (!empty($summary['per_kategori'])): ?>
+                    <?php foreach ($summary['per_kategori'] as $katName => $katStat): ?>
+                        <?php $hasSub = !empty($katStat['has_sub']); ?>
+                        <div class="cat-mini-card <?= !$hasSub ? 'khusus' : '' ?>">
+                            <div class="cat-mini-top">
+                                <span class="cat-mini-name"><?= htmlspecialchars($katName) ?></span>
+                                <span class="cat-mini-total"><?= number_format($katStat['total']) ?></span>
+                            </div>
+                            <div class="cat-split-pills">
+                                <?php if ($hasSub): ?>
+                                    <span class="pill-rpl">RPL: <?= number_format($katStat['rpl']) ?></span>
+                                    <span class="pill-nonrpl">NON RPL: <?= number_format($katStat['non_rpl']) ?></span>
+                                <?php else: ?>
+                                    <span class="pill-khusus">Non-RPL / Khusus</span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
+        </div>
+
         <!-- Bagian Grafik Statistik Modern & Live -->
         <div class="content-card" style="border-top-color: #0284c7; --hover-bg: #e0f2fe;">
-            <h3>📊 Grafik Aktivitas Laporan per Wilayah Kerja</h3>
-            <p>Statistik jumlah berkas laporan yang telah selesai diunggah di masing-masing wilayah kerja.</p>
-            <div style="position: relative; height: 350px; width: 100%; margin-top: 20px;">
+            <h3>
+                <span>📊 Grafik Aktivitas Laporan per Wilayah Kerja (Tahun <?= $tahunAktif ?>)</span>
+                <span class="year-lock-badge">Data Tahun <?= $tahunAktif ?></span>
+            </h3>
+            <p>Arahkan kursor ke batang grafik wilayah kerja untuk melihat rincian jumlah penerbitan <strong>COP, PHQC 14+, SSCEC, SSCC, SP3K, OMKABA, dan GENDEC</strong> tahun <strong><?= $tahunAktif ?></strong> beserta pemisahan <strong>RPL</strong> dan <strong>NON RPL</strong>.</p>
+            <div style="position: relative; height: 360px; width: 100%; margin-top: 20px;">
                 <canvas id="wilayahChart"></canvas>
             </div>
         </div>
 
-        <!-- Bagian Aktivitas Terbaru -->
+        <!-- Bagian Aktivitas Terbaru Lengkap -->
         <div class="content-card" style="border-top-color: #10b981; --hover-bg: #dcfce7;">
-            <h3>⚡ Aktivitas Upload Terbaru</h3>
-            <p>Daftar 10 laporan terakhir yang baru saja diunggah oleh pegawai ke dalam sistem.</p>
+            <h3>⚡ Log Aktivitas User Terbaru (Real-Time)</h3>
+            <p>Mencatat seluruh aktivitas pengguna secara lengkap: pendaftaran user baru, pembuatan folder/draft, upload laporan, penggantian/penambahan berkas, hingga penghapusan file maupun folder laporan.</p>
             
             <div class="table-scroll-container">
                 <table class="info-table">
                     <thead>
                         <tr>
-                            <th style="width: 25%;">Waktu Upload</th>
-                            <th style="width: 30%;">Nama Pegawai</th>
-                            <th style="width: 25%;">Wilayah Kerja</th>
-                            <th style="width: 20%;">Kategori</th>
+                            <th style="width: 18%;">Waktu Aktivitas</th>
+                            <th style="width: 18%;">Nama Pengguna</th>
+                            <th style="width: 15%;">Wilayah Kerja</th>
+                            <th style="width: 18%;">Jenis Aktivitas</th>
+                            <th style="width: 12%;">Kategori</th>
+                            <th style="width: 19%;">Keterangan Detail</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (!empty($recent_activities)): ?>
                             <?php foreach($recent_activities as $act): ?>
+                                <?php
+                                    $aksiCode = $act['aksi'] ?? 'UPLOAD_LAPORAN';
+                                    $badgeInfo = getBadgeAksi($aksiCode);
+                                    $katAct = $act['kategori_laporan'] ?? '-';
+                                    $detailAct = $act['detail_aktivitas'] ?? '-';
+                                ?>
                                 <tr>
-                                    <td><?= formatTanggalIndo($act['waktu_upload']) ?></td>
+                                    <td style="white-space: nowrap;"><?= formatTanggalIndo($act['waktu_upload']) ?></td>
                                     <td><strong><?= htmlspecialchars($act['nama_lengkap']) ?></strong></td>
-                                    <td><?= htmlspecialchars($act['nama_wilayah']) ?></td>
-                                    <td><span class="badge"><?= htmlspecialchars($act['kategori_laporan']) ?></span></td>
+                                    <td><?= htmlspecialchars($act['nama_wilayah'] ?? 'Kantor Induk') ?></td>
+                                    <td><span class="act-badge <?= $badgeInfo['class'] ?>"><?= $badgeInfo['label'] ?></span></td>
+                                    <td><span class="badge"><?= htmlspecialchars($katAct) ?></span></td>
+                                    <td style="font-size: 12.5px; line-height: 1.45;"><?= htmlspecialchars($detailAct) ?></td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="4" style="text-align: center; color: #64748b; padding: 20px;">Belum ada aktivitas upload yang selesai.</td>
+                                <td colspan="6" style="text-align: center; color: #64748b; padding: 20px;">Belum ada aktivitas pengguna yang tercatat.</td>
                             </tr>
                         <?php endif; ?>
                     </tbody>
@@ -589,14 +896,12 @@ function formatTanggalIndo($datetime) {
         </div>
     </div>
 
-    <!-- Script Chart.js dengan Animasi Gerak Aktif -->
     <script>
         function toggleSidebar() {
             const sidebar = document.getElementById('sidebar');
             const overlay = document.getElementById('sidebar-overlay');
             const toggleBtn = document.getElementById('desktop-toggle-btn');
             
-            // Logika responsif: Cek apakah layar berukuran Mobile (< 768px)
             if (window.innerWidth <= 768) {
                 sidebar.classList.toggle('mobile-open');
                 overlay.classList.toggle('show');
@@ -639,7 +944,9 @@ function formatTanggalIndo($datetime) {
             window.addEventListener('DOMContentLoaded', () => updateDarkModeButton(true));
         }
 
-        // Render Grafik dengan Animasi Bergerak (Bouncy & Staggered Delay)
+        const wilayahDetails = <?= json_encode($chartDetails) ?>;
+        const tahunAktifChart = <?= json_encode($tahunAktif) ?>;
+
         window.addEventListener('load', function() {
             const canvas = document.getElementById('wilayahChart');
             if (!canvas) return;
@@ -654,7 +961,7 @@ function formatTanggalIndo($datetime) {
                 data: {
                     labels: <?= json_encode($labels) ?>,
                     datasets: [{
-                        label: 'Total Berkas Laporan',
+                        label: 'Total Berkas Laporan (' + tahunAktifChart + ')',
                         data: <?= json_encode($totals) ?>,
                         backgroundColor: primaryGradient,
                         borderColor: 'rgba(5, 150, 105, 1)',
@@ -667,11 +974,15 @@ function formatTanggalIndo($datetime) {
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
                     animation: {
-                        duration: 2500,
-                        easing: 'easeOutBounce', // Efek pantulan pegas (bouncy) yang membuat batang grafik bergerak hidup
+                        duration: 2000,
+                        easing: 'easeOutBounce',
                         delay: function(context) {
-                            return context.dataIndex * 250; // Batang grafik naik bergantian satu per satu secara berurutan
+                            return context.dataIndex * 200;
                         }
                     },
                     scales: {
@@ -679,7 +990,7 @@ function formatTanggalIndo($datetime) {
                             grid: { display: false },
                             ticks: {
                                 color: '#64748b',
-                                font: { family: "'Segoe UI', sans-serif", weight: '600' }
+                                font: { family: "'Plus Jakarta Sans', 'Segoe UI', sans-serif", weight: '600' }
                             }
                         },
                         y: {
@@ -694,12 +1005,48 @@ function formatTanggalIndo($datetime) {
                     plugins: {
                         legend: { display: false },
                         tooltip: {
-                            backgroundColor: 'rgba(6, 78, 59, 0.95)',
-                            titleFont: { size: 14, weight: 'bold' },
-                            bodyFont: { size: 13 },
-                            padding: 12,
-                            cornerRadius: 8,
-                            displayColors: false
+                            backgroundColor: 'rgba(6, 78, 59, 0.96)',
+                            titleColor: '#ffffff',
+                            bodyColor: '#ecfdf5',
+                            borderColor: 'rgba(52, 211, 153, 0.45)',
+                            borderWidth: 1,
+                            titleFont: { family: "'Plus Jakarta Sans', sans-serif", size: 14, weight: 'bold' },
+                            bodyFont: { family: "'Plus Jakarta Sans', sans-serif", size: 12.5, lineHeight: 1.5 },
+                            padding: 14,
+                            cornerRadius: 12,
+                            displayColors: false,
+                            callbacks: {
+                                title: function(tooltipItems) {
+                                    const idx = tooltipItems[0].dataIndex;
+                                    const info = wilayahDetails[idx];
+                                    return `🏢 ${info ? info.nama_wilayah : tooltipItems[0].label} (Tahun ${tahunAktifChart})`;
+                                },
+                                label: function(context) {
+                                    const idx = context.dataIndex;
+                                    const info = wilayahDetails[idx];
+                                    if (!info) {
+                                        return `Total Berkas Laporan: ${context.parsed.y}`;
+                                    }
+
+                                    const lines = [];
+                                    lines.push(`📊 Total Berkas Terbit (${tahunAktifChart}) : ${info.total_upload} Dokumen`);
+                                    lines.push(`📌 Rekap Jenis : RPL (${info.total_rpl}) | NON RPL (${info.total_non_rpl}) | Khusus (${info.total_khusus})`);
+                                    lines.push(`────────────────────────────────────────`);
+
+                                    if (info.categories) {
+                                        Object.keys(info.categories).forEach(function(kat) {
+                                            const item = info.categories[kat];
+                                            if (item.has_sub) {
+                                                lines.push(`• ${kat} : ${item.total}  (RPL: ${item.rpl} | NON RPL: ${item.non_rpl})`);
+                                            } else {
+                                                lines.push(`• ${kat} : ${item.total}  (Dokumen Khusus)`);
+                                            }
+                                        });
+                                    }
+
+                                    return lines;
+                                }
+                            }
                         }
                     }
                 }

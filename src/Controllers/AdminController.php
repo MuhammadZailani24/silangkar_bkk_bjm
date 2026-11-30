@@ -33,7 +33,7 @@ class AdminController {
         $wilayahStmt = $pdo->query("SELECT * FROM wilayah_kerja ORDER BY nama_wilayah ASC");
         $wilayahList = $wilayahStmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // MENGAMBIL DRAFT YANG DIBUAT OLEH ADMIN YANG SEDANG LOGIN (hanya untuk preview singkat di dashboard, opsional)
+        // MENGAMBIL DRAFT YANG DIBUAT OLEH ADMIN YANG SEDANG LOGIN
         $admin_drafts = [];
         if (isset($_SESSION['id_user'])) {
             $stmtDrafts = $pdo->prepare("
@@ -55,7 +55,6 @@ class AdminController {
             $id_wilayah = intval($_POST['id_wilayah']);
             $kategori = trim($_POST['kategori_laporan']);
             $sub_kategori = trim($_POST['sub_kategori']);
-            // GENDEC & OMKABA tidak punya sub kategori -> selalu 'Tidak Ada'
             if (in_array($kategori, ['GENDEC', 'OMKABA'], true)) {
                 $sub_kategori = 'Tidak Ada';
             }
@@ -65,7 +64,6 @@ class AdminController {
 
             $id_report = Report::createMaster($pdo, $id_user, $id_wilayah, $kategori, $sub_kategori, $nama_kapal, $tanggal, 'draft');
 
-            // Tandai bahwa ini adalah penugasan murni dari admin
             $pdo->prepare("UPDATE reports_master SET is_penugasan = 1 WHERE id_report = ?")->execute([$id_report]);
 
             $_SESSION['success'] = "Draft Penugasan berhasil dikirim ke Wilayah Kerja tersebut!";
@@ -80,7 +78,6 @@ class AdminController {
             exit;
         }
 
-        // Ambil semua laporan yang berstatus penugasan admin (baik sudah selesai atau masih draft)
         $stmt = $pdo->query("
             SELECT rm.*, w.nama_wilayah, u.nama_lengkap 
             FROM reports_master rm 
@@ -101,7 +98,6 @@ class AdminController {
         }
 
         try {
-            // GENDEC & OMKABA tidak punya sub kategori -> selalu 'Tidak Ada'. Kategori lain yang tidak valid -> 'Dalam Kota'.
             $pdo->exec("UPDATE reports_master SET sub_kategori = 'Tidak Ada' WHERE kategori_laporan IN ('GENDEC', 'OMKABA') AND sub_kategori <> 'Tidak Ada'");
             $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE kategori_laporan NOT IN ('GENDEC', 'OMKABA') AND sub_kategori NOT IN ('Dalam Kota', 'Luar Kota')");
         } catch (Exception $e) {}
@@ -124,9 +120,6 @@ class AdminController {
     }
 
     public static function searchReportsApi($pdo) {
-        // ===== PENGAMAN OUTPUT JSON (agar aman di server NAS) =====
-        // Buang semua output liar (warning/notice PHP, spasi, BOM dari file include) sebelum JSON dikirim,
-        // karena satu karakter nyasar saja membuat res.json() di browser gagal tanpa pesan.
         while (ob_get_level() > 0) { ob_end_clean(); }
         ob_start();
         @ini_set('display_errors', '0');
@@ -136,12 +129,10 @@ class AdminController {
             if (!headers_sent()) {
                 http_response_code($status);
                 header('Content-Type: application/json; charset=utf-8');
-                // Cegah cache dari browser / reverse proxy NAS agar hasil pencarian selalu baru
                 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
                 header('Pragma: no-cache');
                 header('X-Content-Type-Options: nosniff');
             }
-            // Data dengan encoding rusak (charset DB NAS beda dengan lokal) membuat json_encode() mengembalikan false
             $flags = 0;
             if (defined('JSON_INVALID_UTF8_SUBSTITUTE')) {
                 $flags |= JSON_INVALID_UTF8_SUBSTITUTE;
@@ -173,7 +164,6 @@ class AdminController {
         $sub = isset($_GET['sub']) ? trim($_GET['sub']) : '';
         $keyword = isset($_GET['keyword']) ? trim($_GET['keyword']) : '';
 
-        // GENDEC & OMKABA tidak punya sub kategori, jadi sub tidak wajib dan tidak ikut memfilter.
         $isGendec = in_array($kategori, ['GENDEC', 'OMKABA'], true);
 
         if (empty($kategori) || (empty($sub) && !$isGendec) || empty($keyword)) {
@@ -488,7 +478,6 @@ class AdminController {
 
         $files = Report::getFilesByReportId($pdo, $id_report);
 
-        // PERUBAHAN: Jika status masih draft dan belum ada file/berkas yang diunggah oleh user
         if ($report->status === 'draft' && empty($files)) {
             $_SESSION['error'] = "Draft penugasan ini belum diisi atau belum diunggah berkasnya oleh pegawai.";
             header("Location: " . BASE_URL . "/admin-all-drafts");
@@ -593,26 +582,238 @@ class AdminController {
             header("Location: " . BASE_URL . "/login");
             exit;
         }
-        $stmtChart = $pdo->query("
-            SELECT w.nama_wilayah, COUNT(rm.id_report) as total_upload 
+
+        // KUNCI OTOMATIS TAHUN BERJALAN (Contoh: 2026 -> otomatis berubah ke 2027 saat masuk tahun 2027)
+        date_default_timezone_set('Asia/Makassar');
+        $tahunBerjalan = (int)date('Y');
+
+        // AUTO-PATCH 1: Normalisasi data sub_kategori agar statistik RPL & NON RPL akurat 100%
+        try {
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Tidak Ada' WHERE kategori_laporan IN ('GENDEC', 'OMKABA') AND (sub_kategori IS NULL OR sub_kategori <> 'Tidak Ada')");
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE kategori_laporan NOT IN ('GENDEC', 'OMKABA') AND (sub_kategori IS NULL OR sub_kategori NOT IN ('Dalam Kota', 'Luar Kota'))");
+        } catch (Exception $e) {}
+
+        // AUTO-PATCH 2: Pastikan tabel log aktivitas user tersedia & sinkronkan user baru yang mendaftar
+        Report::ensureActivityTable($pdo);
+        try {
+            // Deteksi otomatis pendaftaran user baru yang belum tercatat di user_activity_logs
+            $stmtAllUsers = $pdo->query("
+                SELECT u.id_user, u.nama_lengkap, u.username, u.role, w.nama_wilayah 
+                FROM users u 
+                LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah 
+                ORDER BY u.id_user ASC
+            ");
+            $allUsers = $stmtAllUsers->fetchAll(PDO::FETCH_OBJ);
+
+            $stmtTracked = $pdo->query("SELECT DISTINCT id_user FROM user_activity_logs WHERE aksi IN ('USER_BARU', 'USER_BASELINE') AND id_user IS NOT NULL");
+            $trackedIds = $stmtTracked->fetchAll(PDO::FETCH_COLUMN);
+            $trackedMap = array_flip($trackedIds);
+
+            $isFirstInit = empty($trackedIds);
+            foreach ($allUsers as $usr) {
+                if (!isset($trackedMap[$usr->id_user])) {
+                    $wName = !empty($usr->nama_wilayah) ? $usr->nama_wilayah : 'Kantor Induk';
+                    $aksiUser = $isFirstInit ? 'USER_BASELINE' : 'USER_BARU';
+                    $ketUser = $isFirstInit
+                        ? 'Data akun eksisting sebelum pelacakan aktif'
+                        : 'Mendaftarkan akun baru sebagai ' . strtoupper($usr->role) . ' (' . $usr->username . ')';
+
+                    $stmtInsUsr = $pdo->prepare("
+                        INSERT INTO user_activity_logs (id_user, id_report, nama_user, nama_wilayah, aksi, kategori_laporan, detail_aktivitas, waktu_aktivitas)
+                        VALUES (?, NULL, ?, ?, ?, 'AKUN BARU', ?, ?)
+                    ");
+                    $stmtInsUsr->execute([
+                        $usr->id_user,
+                        $usr->nama_lengkap,
+                        $wName,
+                        $aksiUser,
+                        $ketUser,
+                        date('Y-m-d H:i:s')
+                    ]);
+                }
+            }
+        } catch (Throwable $e) {}
+
+        $kategoriList = ['COP', 'PHQC 14+', 'SSCEC', 'SSCC', 'SP3K', 'OMKABA', 'GENDEC'];
+        $kategoriTanpaSub = ['GENDEC', 'OMKABA'];
+
+        // 1. Ambil seluruh wilayah kerja
+        $stmtWilayah = $pdo->query("SELECT id_wilayah, nama_wilayah FROM wilayah_kerja ORDER BY nama_wilayah ASC");
+        $allWilayah = $stmtWilayah->fetchAll(PDO::FETCH_ASSOC);
+
+        // 2. Ambil agregasi laporan selesai KHUSUS TAHUN BERJALAN ($tahunBerjalan)
+        // Setiap awal tahun baru, filter YEAR = $tahunBerjalan otomatis mereset grafik & ringkasan ke 0
+        $stmtBreakdown = $pdo->prepare("
+            SELECT 
+                w.id_wilayah,
+                w.nama_wilayah,
+                rm.kategori_laporan,
+                rm.sub_kategori,
+                COUNT(rm.id_report) AS jumlah
             FROM wilayah_kerja w 
             LEFT JOIN users u ON w.id_wilayah = u.id_wilayah 
-            LEFT JOIN reports_master rm ON u.id_user = rm.id_user AND rm.status = 'selesai'
-            GROUP BY w.id_wilayah, w.nama_wilayah
-            ORDER BY total_upload DESC
+            LEFT JOIN reports_master rm ON u.id_user = rm.id_user 
+                AND rm.status = 'selesai'
+                AND (
+                    YEAR(rm.tanggal_pemeriksaan) = :tahun1 
+                    OR (rm.tanggal_pemeriksaan IS NULL AND YEAR(rm.waktu_upload) = :tahun2)
+                )
+            GROUP BY w.id_wilayah, w.nama_wilayah, rm.kategori_laporan, rm.sub_kategori
         ");
-        $chartData = $stmtChart->fetchAll(PDO::FETCH_ASSOC);
+        $stmtBreakdown->execute([
+            ':tahun1' => $tahunBerjalan,
+            ':tahun2' => $tahunBerjalan
+        ]);
+        $rawBreakdown = $stmtBreakdown->fetchAll(PDO::FETCH_ASSOC);
 
-        $stmtActivity = $pdo->query("
-            SELECT rm.kategori_laporan, rm.waktu_upload, u.nama_lengkap, w.nama_wilayah
-            FROM reports_master rm
-            JOIN users u ON rm.id_user = u.id_user
-            LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah
-            WHERE rm.status = 'selesai'
-            ORDER BY rm.waktu_upload DESC
-            LIMIT 10
-        ");
-        $recent_activities = $stmtActivity->fetchAll(PDO::FETCH_ASSOC);
+        $wilayahMap = [];
+        foreach ($allWilayah as $w) {
+            $wName = $w['nama_wilayah'];
+            $catInit = [];
+            foreach ($kategoriList as $kat) {
+                $catInit[$kat] = [
+                    'total'   => 0,
+                    'rpl'     => 0,
+                    'non_rpl' => 0,
+                    'has_sub' => !in_array($kat, $kategoriTanpaSub, true)
+                ];
+            }
+            $wilayahMap[$wName] = [
+                'nama_wilayah'  => $wName,
+                'total_upload'  => 0,
+                'total_rpl'     => 0,
+                'total_non_rpl' => 0,
+                'total_khusus'  => 0,
+                'categories'    => $catInit
+            ];
+        }
+
+        $globalSummary = [
+            'tahun_berjalan' => $tahunBerjalan,
+            'total_laporan'  => 0,
+            'total_rpl'      => 0,
+            'total_non_rpl'  => 0,
+            'total_khusus'   => 0,
+            'total_pegawai'  => 0,
+            'total_draft'    => 0,
+            'per_kategori'   => []
+        ];
+        foreach ($kategoriList as $kat) {
+            $globalSummary['per_kategori'][$kat] = [
+                'total'   => 0,
+                'rpl'     => 0,
+                'non_rpl' => 0,
+                'has_sub' => !in_array($kat, $kategoriTanpaSub, true)
+            ];
+        }
+
+        foreach ($rawBreakdown as $row) {
+            $wName = $row['nama_wilayah'];
+            $kat   = trim($row['kategori_laporan'] ?? '');
+            $sub   = trim($row['sub_kategori'] ?? '');
+            $jml   = (int)$row['jumlah'];
+
+            if ($kat === '' || $jml === 0 || !isset($wilayahMap[$wName])) {
+                continue;
+            }
+
+            if (!isset($wilayahMap[$wName]['categories'][$kat])) {
+                $wilayahMap[$wName]['categories'][$kat] = [
+                    'total'   => 0,
+                    'rpl'     => 0,
+                    'non_rpl' => 0,
+                    'has_sub' => !in_array($kat, $kategoriTanpaSub, true)
+                ];
+            }
+            if (!isset($globalSummary['per_kategori'][$kat])) {
+                $globalSummary['per_kategori'][$kat] = [
+                    'total'   => 0,
+                    'rpl'     => 0,
+                    'non_rpl' => 0,
+                    'has_sub' => !in_array($kat, $kategoriTanpaSub, true)
+                ];
+            }
+
+            $wilayahMap[$wName]['total_upload'] += $jml;
+            $wilayahMap[$wName]['categories'][$kat]['total'] += $jml;
+
+            $globalSummary['total_laporan'] += $jml;
+            $globalSummary['per_kategori'][$kat]['total'] += $jml;
+
+            if (in_array($kat, $kategoriTanpaSub, true) || $sub === 'Tidak Ada') {
+                $wilayahMap[$wName]['total_khusus'] += $jml;
+                $globalSummary['total_khusus'] += $jml;
+            } elseif ($sub === 'Luar Kota') {
+                $wilayahMap[$wName]['total_rpl'] += $jml;
+                $wilayahMap[$wName]['categories'][$kat]['rpl'] += $jml;
+                $globalSummary['total_rpl'] += $jml;
+                $globalSummary['per_kategori'][$kat]['rpl'] += $jml;
+            } else {
+                $wilayahMap[$wName]['total_non_rpl'] += $jml;
+                $wilayahMap[$wName]['categories'][$kat]['non_rpl'] += $jml;
+                $globalSummary['total_non_rpl'] += $jml;
+                $globalSummary['per_kategori'][$kat]['non_rpl'] += $jml;
+            }
+        }
+
+        // Urutkan wilayah kerja berdasarkan total_upload terbanyak
+        $chartData = array_values($wilayahMap);
+        usort($chartData, function($a, $b) {
+            if ($b['total_upload'] === $a['total_upload']) {
+                return strcmp($a['nama_wilayah'], $b['nama_wilayah']);
+            }
+            return $b['total_upload'] - $a['total_upload'];
+        });
+
+        // Hitung jumlah pegawai aktif & draft penugasan pada tahun berjalan
+        try {
+            $stmtUserCount = $pdo->query("SELECT COUNT(*) FROM users WHERE LOWER(role) = 'pegawai'");
+            $globalSummary['total_pegawai'] = (int)$stmtUserCount->fetchColumn();
+
+            $stmtDraftCount = $pdo->prepare("SELECT COUNT(*) FROM reports_master WHERE status = 'draft' AND YEAR(waktu_upload) = ?");
+            $stmtDraftCount->execute([$tahunBerjalan]);
+            $globalSummary['total_draft'] = (int)$stmtDraftCount->fetchColumn();
+        } catch (Exception $e) {}
+
+        // 3. Ambil log aktivitas terbaru secara menyeluruh dari user_activity_logs
+        $recent_activities = [];
+        try {
+            $stmtLogList = $pdo->query("
+                SELECT id_log, nama_user AS nama_lengkap, nama_wilayah, aksi, kategori_laporan, detail_aktivitas, waktu_aktivitas AS waktu_upload
+                FROM user_activity_logs
+                WHERE aksi <> 'USER_BASELINE'
+                ORDER BY waktu_aktivitas DESC, id_log DESC
+                LIMIT 25
+            ");
+            $recent_activities = $stmtLogList->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {}
+
+        // Fallback jika tabel log masih kosong (menampilkan riwayat upload terakhir agar tidak kosong di awal)
+        if (empty($recent_activities)) {
+            $stmtActivity = $pdo->query("
+                SELECT 
+                    rm.kategori_laporan, 
+                    rm.sub_kategori, 
+                    rm.nama_kapal,
+                    rm.waktu_upload, 
+                    u.nama_lengkap, 
+                    w.nama_wilayah,
+                    'UPLOAD_LAPORAN' AS aksi
+                FROM reports_master rm
+                JOIN users u ON rm.id_user = u.id_user
+                LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah
+                WHERE rm.status = 'selesai'
+                ORDER BY rm.waktu_upload DESC
+                LIMIT 15
+            ");
+            $fallbackRows = $stmtActivity->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($fallbackRows as &$fb) {
+                $subDisp = str_replace(['Dalam Kota', 'Luar Kota', 'Tidak Ada'], ['NON RPL', 'RPL', 'Khusus'], $fb['sub_kategori'] ?? '');
+                $fb['detail_aktivitas'] = "Mengunggah laporan ($subDisp)" . (!empty($fb['nama_kapal']) ? " • Kapal: " . $fb['nama_kapal'] : "");
+            }
+            $recent_activities = $fallbackRows;
+        }
+
         require_once __DIR__ . '/../../views/admin/office_info.php';
     }
 

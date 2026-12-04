@@ -8,32 +8,8 @@ if (session_status() === PHP_SESSION_NONE) {
 
 // Cek apakah laporan ini milik user yang sedang login atau ikut dibantu oleh user yang sedang login
 $current_user_id = $_SESSION['id_user'] ?? 0;
-$current_user_name = trim((string)($_SESSION['nama_lengkap'] ?? ''));
-
-$isMine = (isset($report->id_user) && (int)$report->id_user === (int)$current_user_id);
-if (!$isMine && $current_user_name !== '') {
-    $pembantuRaw = trim((string)($report->petugas_pembantu ?? ''));
-    if ($pembantuRaw !== '') {
-        foreach (explode(',', $pembantuRaw) as $p) {
-            if (strcasecmp(trim($p), $current_user_name) === 0) {
-                $isMine = true;
-                break;
-            }
-        }
-    }
-}
-if (!$isMine && $current_user_name !== '') {
-    $daftarRaw = trim((string)($report->daftar_petugas ?? ''));
-    if ($daftarRaw !== '') {
-        foreach (explode(',', $daftarRaw) as $p) {
-            if (strcasecmp(trim($p), $current_user_name) === 0) {
-                $isMine = true;
-                break;
-            }
-        }
-    }
-}
-
+$isOwner = (int)$report->id_user === (int)$current_user_id;
+$isMine = Report::canEdit($pdo, $report);
 $pembuatAwal = $report->nama_pembuat_awal ?? ($report->nama_lengkap ?? '-');
 $petugasPembantu = trim((string)($report->petugas_pembantu ?? ''));
 
@@ -637,7 +613,7 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
             <div id="realtime-clock" class="clock-box">Memuat Waktu...</div>
             <div class="footer-btns">
                 <a href="<?= BASE_URL ?>/profile" class="btn-action btn-profile">Atur Profil</a>
-                <a href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
+                <a data-post-action="1" href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
             </div>
         </div>
     </div>
@@ -661,10 +637,10 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
         <?php endif; ?>
 
         <?php if(isset($_SESSION['success'])): ?>
-            <div class="alert-success"><?= $_SESSION['success']; unset($_SESSION['success']); ?></div>
+            <div class="alert-success"><?= htmlspecialchars((string)$_SESSION['success'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['success']); ?></div>
         <?php endif; ?>
         <?php if(isset($_SESSION['error'])): ?>
-            <div class="alert-error"><?= $_SESSION['error']; unset($_SESSION['error']); ?></div>
+            <div class="alert-error"><?= htmlspecialchars((string)$_SESSION['error'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['error']); ?></div>
         <?php endif; ?>
 
         <!-- Informasi Laporan -->
@@ -707,11 +683,11 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
                                 <td><?= isset($f->ukuran_file) ? number_format($f->ukuran_file / 1024, 2) . ' KB' : '-' ?></td>
                                 <td>
                                     <div class="action-group">
-                                        <a href="<?= BASE_URL ?>/uploads/reports/<?= htmlspecialchars($f->nama_file_sistem) ?>" target="_blank" class="btn btn-view">Lihat Berkas</a>
+                                        <a href="<?= BASE_URL ?>/report-file?id_file=<?= (int)$f->id_file ?>&amp;inline=1" target="_blank" class="btn btn-view">Lihat Berkas</a>
                                         
                                         <?php if ($isMine): ?>
-                                            <a href="<?= BASE_URL ?>/uploads/reports/<?= htmlspecialchars($f->nama_file_sistem) ?>" download="<?= htmlspecialchars($f->nama_file_asli) ?>" class="btn btn-download">Download</a>
-                                            <a href="<?= BASE_URL ?>/delete-file-pegawai?id_file=<?= $f->id_file ?>&id_report=<?= $report->id_report ?>" class="btn btn-delete-file" onclick="return confirm('Yakin ingin menghapus berkas ini?')">Hapus</a>
+                                            <a href="<?= BASE_URL ?>/report-file?id_file=<?= (int)$f->id_file ?>" download="<?= htmlspecialchars($f->nama_file_asli) ?>" class="btn btn-download">Download</a>
+                                            <a data-post-action="1" href="<?= BASE_URL ?>/delete-file-pegawai?id_file=<?= $f->id_file ?>&id_report=<?= $report->id_report ?>" class="btn btn-delete-file" onclick="return confirm('Yakin ingin menghapus berkas ini?')">Hapus</a>
                                         <?php endif; ?>
                                     </div>
                                 </td>
@@ -732,24 +708,14 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
         <div class="card">
             <h3>Tambah / Ganti Berkas Dokumen</h3>
             <form action="<?= BASE_URL ?>/add-file-pegawai" method="POST" enctype="multipart/form-data" class="form-upload-box">
+                <?= csrf_input() ?>
                 <input type="hidden" name="id_report" value="<?= $report->id_report ?>">
                 
                 <select name="jenis_syarat" class="form-control" required>
                     <option value="">-- Pilih Jenis Syarat --</option>
-                    <?php if (($report->kategori_laporan ?? '') === 'GENDEC'): ?>
-                    <option value="Laporan GENDEC">Laporan GENDEC</option>
-                    <option value="Cargo Manifest">Cargo Manifest</option>
-                    <option value="Manifest Penumpang">Manifest Penumpang</option>
-                    <?php endif; ?>
-                    <option value="Permohonan Agen">Permohonan Agen</option>
-                    <option value="Surat Tugas">Surat Tugas</option>
-                    <option value="Berita Acara Pemeriksaan">Berita Acara Pemeriksaan</option>
-                    <option value="Dokumentasi Kegiatan">Dokumentasi Kegiatan</option>
-                    <option value="Hasil Pemeriksaan">Hasil Pemeriksaan</option>
-                    <option value="COP">COP</option>
-                    <option value="Berkas PRL">Berkas PRL</option>
-                    <option value="Berkas RPL">Berkas RPL</option>
-                    <option value="Sertifikat">Sertifikat</option>
+                    <?php foreach (ReportController::getRules($report->kategori_laporan, $report->sub_kategori) as $syarat => $required): ?>
+                    <option value="<?= htmlspecialchars($syarat) ?>"><?= htmlspecialchars($syarat) ?></option>
+                    <?php endforeach; ?>
                 </select>
 
                 <input type="file" name="new_file" class="form-control" required>
@@ -771,8 +737,8 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
                 </a>
             </div>
             
-            <?php if ($isMine): ?>
-                <a href="<?= BASE_URL ?>/delete-report-pegawai?id=<?= $report->id_report ?>" class="btn-danger-all" onclick="return confirm('Apakah Anda yakin ingin menghapus seluruh laporan ini?')">
+            <?php if ($isOwner): ?>
+                <a data-post-action="1" href="<?= BASE_URL ?>/delete-report-pegawai?id=<?= $report->id_report ?>" class="btn-danger-all" onclick="return confirm('Apakah Anda yakin ingin menghapus seluruh laporan ini?')">
                     🗑️ Hapus Seluruh Laporan Ini
                 </a>
             <?php endif; ?>
@@ -825,5 +791,19 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
             window.addEventListener('DOMContentLoaded', () => updateDarkModeButton(true));
         }
     </script>
+<script>
+document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-post-action]');
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = link.href;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = '_csrf';
+    token.value = <?= json_encode(csrf_token()) ?>;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+});
+</script>
 </body>
 </html>

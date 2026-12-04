@@ -564,7 +564,7 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
             <div id="realtime-clock" class="clock-box">Memuat Waktu...</div>
             <div class="footer-btns">
                 <a href="<?= BASE_URL ?>/profile" class="btn-action btn-profile">Atur Profil</a>
-                <a href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
+                <a data-post-action="1" href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
             </div>
         </div>
     </div>
@@ -591,10 +591,10 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
             </div>
 
             <?php if(isset($_SESSION['success'])): ?>
-                <div style="background: #d1fae5; color: #065f46; padding: 12px; border-radius: 8px; margin-bottom: 15px;"><?= $_SESSION['success']; unset($_SESSION['success']); ?></div>
+                <div style="background: #d1fae5; color: #065f46; padding: 12px; border-radius: 8px; margin-bottom: 15px;"><?= htmlspecialchars((string)$_SESSION['success'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['success']); ?></div>
             <?php endif; ?>
             <?php if(isset($_SESSION['error'])): ?>
-                <div style="background: #fee2e2; color: #b91c1c; padding: 12px; border-radius: 8px; margin-bottom: 15px;"><?= $_SESSION['error']; unset($_SESSION['error']); ?></div>
+                <div style="background: #fee2e2; color: #b91c1c; padding: 12px; border-radius: 8px; margin-bottom: 15px;"><?= htmlspecialchars((string)$_SESSION['error'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['error']); ?></div>
             <?php endif; ?>
 
             <h3 style="color: #064e3b; margin-top: 20px; font-size: 16px;">Daftar Berkas Dokumen yang Diunggah</h3>
@@ -617,8 +617,8 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
                                     <td><?= isset($f->ukuran_file) ? number_format($f->ukuran_file / 1024, 2) . ' KB' : '-' ?></td>
                                     <td>
                                         <div class="action-group">
-                                            <a href="<?= BASE_URL ?>/uploads/reports/<?= htmlspecialchars($f->nama_file_sistem) ?>" class="btn btn-view" target="_blank">👁️ Lihat</a>
-                                            <a href="<?= BASE_URL ?>/admin-download-file?file=<?= urlencode($f->nama_file_sistem) ?>&name=<?= urlencode($f->nama_file_asli) ?>" class="btn btn-download" target="_blank">📥 Download</a>
+                                            <a href="<?= BASE_URL ?>/report-file?id_file=<?= (int)$f->id_file ?>&amp;inline=1" class="btn btn-view" target="_blank">👁️ Lihat</a>
+                                            <a href="<?= BASE_URL ?>/report-file?id_file=<?= (int)$f->id_file ?>" class="btn btn-download" target="_blank">📥 Download</a>
                                             <button type="button" class="btn btn-delete" onclick="openDeleteModal(<?= $f->id_file ?>, <?= $report->id_report ?>, '<?= htmlspecialchars(addslashes($f->jenis_syarat ?? 'Berkas')) ?>')">🗑️ Hapus</button>
                                         </div>
                                     </td>
@@ -650,6 +650,7 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
             <h3>Hapus Berkas Dokumen</h3>
             <p id="modalInfoText" style="font-size: 13px; color: #475569; margin-bottom: 10px;"></p>
             <form action="<?= BASE_URL ?>/admin-delete-file" method="POST">
+                <?= csrf_input() ?>
                 <input type="hidden" name="id_file" id="modal_id_file">
                 <input type="hidden" name="id_report" id="modal_id_report">
                 <label style="font-size: 13px; font-weight: bold;">Alasan / Catatan Kesalahan:</label>
@@ -718,5 +719,19 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
             window.addEventListener('DOMContentLoaded', () => updateDarkModeButton(true));
         }
     </script>
+<script>
+document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-post-action]');
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = link.href;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = '_csrf';
+    token.value = <?= json_encode(csrf_token()) ?>;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+});
+</script>
 </body>
 </html>

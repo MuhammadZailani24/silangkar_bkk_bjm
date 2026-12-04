@@ -9,6 +9,11 @@ class AuthController {
         }
 
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+            $invite = (string)app_setting('registration_code');
+            if ($invite === '' || !is_string($_POST['registration_code'] ?? null) || !hash_equals($invite, $_POST['registration_code'])) {
+                $_SESSION['error'] = 'Registrasi memerlukan kode undangan dari administrator.';
+                header('Location: ' . BASE_URL . '/register'); exit;
+            }
             $username = trim($_POST['username']);
             $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
             $nama_lengkap = trim($_POST['nama_lengkap']);
@@ -46,7 +51,8 @@ class AuthController {
             $input_captcha = strtoupper(trim($_POST['captcha'] ?? ''));
             $sesi_captcha = strtoupper($_SESSION['captcha'] ?? '');
 
-            if ($input_captcha !== $sesi_captcha) {
+            unset($_SESSION['captcha']);
+            if ($sesi_captcha === '' || $input_captcha !== $sesi_captcha) {
                 $_SESSION['error'] = "Kode Captcha tidak sesuai! Silakan coba lagi.";
                 header("Location: " . BASE_URL . "/login");
                 exit;
@@ -108,8 +114,8 @@ class AuthController {
 
         // --- PENAMBAHAN: Hapus token di database saat logout manual ---
         if (isset($_SESSION['id_user']) && $pdo !== null) {
-            $stmt = $pdo->prepare("UPDATE users SET session_token = NULL WHERE id_user = ?");
-            $stmt->execute([$_SESSION['id_user']]);
+            $stmt = $pdo->prepare("UPDATE users SET session_token = NULL WHERE id_user = ? AND session_token = ?");
+            $stmt->execute([$_SESSION['id_user'], $_SESSION['session_token'] ?? '']);
         }
         // -------------------------------------------------------------
 

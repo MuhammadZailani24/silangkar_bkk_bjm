@@ -437,10 +437,11 @@ if (!isset($_SESSION['captcha'])) {
                 <p>Login untuk mengakses sistem SILANGKAR</p>
             </div>
 
-            <?php if(isset($_SESSION['error'])): ?><div class="alert-error"><?= $_SESSION['error']; unset($_SESSION['error']); ?></div><?php endif; ?>
-            <?php if(isset($_SESSION['success'])): ?><div class="alert-success"><?= $_SESSION['success']; unset($_SESSION['success']); ?></div><?php endif; ?>
+            <?php if(isset($_SESSION['error'])): ?><div class="alert-error"><?= htmlspecialchars((string)$_SESSION['error'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['error']); ?></div><?php endif; ?>
+            <?php if(isset($_SESSION['success'])): ?><div class="alert-success"><?= htmlspecialchars((string)$_SESSION['success'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['success']); ?></div><?php endif; ?>
 
             <form id="loginForm" action="<?= BASE_URL ?>/login" method="POST">
+                <?= csrf_input() ?>
                 <div class="form-group">
                     <label>Username</label>
                     <div class="input-wrapper">

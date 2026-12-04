@@ -1,2 +1,5 @@
+Options -Indexes
 RewriteEngine On
+RewriteRule ^(?:\.git|config|src|storage|views|tests)(?:/|$) - [F,NC,L]
+RewriteRule ^public(?:/|$) - [L]
 RewriteRule ^(.*)$ public/$1 [L]

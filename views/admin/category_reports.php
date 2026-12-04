@@ -22,39 +22,6 @@ $bulan = $_GET['bulan'] ?? null;
 $tanggal = $_GET['tanggal'] ?? null;
 $pegawai = $_GET['pegawai'] ?? null;
 
-/**
- * Mengambil daftar unik nama petugas dari satu baris laporan.
- */
-function ekstrakDaftarPetugas($row): array {
-    $rawParts = [];
-    foreach (['nama_pembuat_awal', 'nama_pembuat', 'nama_lengkap', 'petugas_pembantu', 'daftar_petugas'] as $field) {
-        if (!empty($row->{$field}) && is_string($row->{$field})) {
-            $split = explode(',', $row->{$field});
-            $rawParts = array_merge($rawParts, $split);
-        }
-    }
-
-    $result = [];
-    $seen = [];
-    foreach ($rawParts as $part) {
-        $clean = trim((string)$part);
-        if ($clean === '' || $clean === '-') {
-            continue;
-        }
-        $key = mb_strtolower($clean, 'UTF-8');
-        if (!isset($seen[$key])) {
-            $seen[$key] = true;
-            $result[] = $clean;
-        }
-    }
-
-    if (empty($result)) {
-        $result[] = 'Tanpa Nama Pegawai';
-    }
-
-    return $result;
-}
-
 $groupedData = [];
 $bulanIndo = [
     '01' => 'Januari', '02' => 'Februari', '03' => 'Maret',
@@ -87,7 +54,7 @@ if (!empty($reports)) {
         $m = date('m', $timestamp);
         $m_name = $bulanIndo[$m];
         $d = date('d-m-Y', $timestamp);
-        $petugasList = ekstrakDaftarPetugas($row);
+        $p_name = Report::archiveOwnerName($row);
         
         if (!$subKategori) {
             $groupedData[$sub] = true;
@@ -100,11 +67,9 @@ if (!empty($reports)) {
         } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && !$tanggal) {
             $groupedData[$d] = true;
         } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && !$pegawai) {
-            foreach ($petugasList as $p_name) {
-                $groupedData[$p_name] = true;
-            }
-        } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && in_array($pegawai, $petugasList, true)) {
-            $groupedData[] = $row;
+            $groupedData[$p_name] = true;
+        } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && $pegawai === $p_name) {
+            $groupedData[(int)$row->id_report] = $row;
         }
     }
 
@@ -805,7 +770,7 @@ $lastYearDate = date('Y-12-31');
             <div id="realtime-clock" class="clock-box">Memuat Waktu...</div>
             <div class="footer-btns">
                 <a href="<?= BASE_URL ?>/profile" class="btn-action btn-profile">Atur Profil</a>
-                <a href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
+                <a data-post-action="1" href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
             </div>
         </div>
     </div>
@@ -1036,12 +1001,8 @@ $lastYearDate = date('Y-12-31');
                     <?php if (!empty($groupedData)): ?>
                         <?php foreach($groupedData as $row): ?>
                             <?php
-                                $semuaPetugas = ekstrakDaftarPetugas($row);
-                                $pembuatTampil = $row->nama_pembuat_awal ?? ($row->nama_lengkap ?? ($semuaPetugas[0] ?? '-'));
-                                $pembantuList = array_values(array_filter($semuaPetugas, function($nama) use ($pembuatTampil) {
-                                    return mb_strtolower($nama, 'UTF-8') !== mb_strtolower((string)$pembuatTampil, 'UTF-8');
-                                }));
-                                $pembantuTampil = !empty($pembantuList) ? implode(', ', $pembantuList) : trim((string)($row->petugas_pembantu ?? ''));
+                                $pembuatTampil = Report::archiveOwnerName($row);
+                                $pembantuTampil = trim((string)($row->petugas_pembantu ?? ''));
                             ?>
                             <div class="history-card">
                                 <span class="badge-admin">Hak Akses Admin</span>
@@ -1059,7 +1020,7 @@ $lastYearDate = date('Y-12-31');
                                 
                                 <div class="action-group">
                                     <a href="<?= BASE_URL ?>/admin-detail-report?id=<?= $row->id_report ?>&kategori=<?= urlencode($kategori) ?>" class="btn-detail">Periksa & Kelola Berkas</a>
-                                    <a href="<?= BASE_URL ?>/admin-delete-report?id=<?= $row->id_report ?>" class="btn-hapus" onclick="return confirm('Peringatan Admin: Apakah Anda yakin ingin menghapus laporan ini beserta semua file fisiknya?')">Hapus Laporan</a>
+                                    <a data-post-action="1" href="<?= BASE_URL ?>/admin-delete-report?id=<?= $row->id_report ?>" class="btn-hapus" onclick="return confirm('Peringatan Admin: Apakah Anda yakin ingin menghapus laporan ini beserta semua file fisiknya?')">Hapus Laporan</a>
                                 </div>
                             </div>
                         <?php endforeach; ?>
@@ -1072,6 +1033,12 @@ $lastYearDate = date('Y-12-31');
     </div>
 
     <script>
+        function escapeSearchHtml(value) {
+            const node = document.createElement('span');
+            node.textContent = String(value ?? '');
+            return node.innerHTML;
+        }
+
         const EXPORT_PRESETS = {
             today: { start: '<?= $todayDate ?>', end: '<?= $todayDate ?>' },
             month: { start: '<?= $firstMonthDate ?>', end: '<?= $lastMonthDate ?>' },
@@ -1308,14 +1275,14 @@ $lastYearDate = date('Y-12-31');
                                     
                                     const title = document.createElement('div');
                                     title.className = 'search-item-title';
-                                    title.innerHTML = `🚢 ${item.nama_kapal || '(Tanpa Nama Kapal)'}`;
+                                    title.innerHTML = `🚢 ${escapeSearchHtml(item.nama_kapal || '(Tanpa Nama Kapal)')}`;
                                     
                                     const meta = document.createElement('div');
                                     meta.className = 'search-item-meta';
                                     const petugasText = item.daftar_petugas || item.nama_lengkap || '-';
-                                    meta.innerHTML = `<span>👤 ${petugasText}</span> 
-                                                      <span>📅 Periksa: ${item.tanggal_pemeriksaan || '-'}</span> 
-                                                      <span>📁 Waktu: ${item.waktu_upload}</span>`;
+                                    meta.innerHTML = `<span>👤 ${escapeSearchHtml(petugasText)}</span>
+                                                      <span>📅 Periksa: ${escapeSearchHtml(item.tanggal_pemeriksaan || '-')}</span>
+                                                      <span>📁 Waktu: ${escapeSearchHtml(item.waktu_upload)}</span>`;
                                     
                                     a.appendChild(title);
                                     a.appendChild(meta);
@@ -1342,5 +1309,19 @@ $lastYearDate = date('Y-12-31');
             });
         }
     </script>
+<script>
+document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-post-action]');
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = link.href;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = '_csrf';
+    token.value = <?= json_encode(csrf_token()) ?>;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+});
+</script>
 </body>
 </html>

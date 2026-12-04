@@ -5,9 +5,17 @@
 ignore_user_abort(true);
 set_time_limit(0); 
 
-$token_bot = "8765140180:AAHqWYwxxl9CU7aE1bmprBhwxK0U0mOe_5g";
-$input = file_get_contents("php://input");
-$update = json_decode($input, TRUE);
+require_once __DIR__ . '/../config/settings.php';
+$token_bot = (string)app_setting('telegram_bot_token');
+$secret = (string)app_setting('telegram_webhook_secret');
+$adminChat = (string)app_setting('telegram_admin_chat_id');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $secret === '' || $token_bot === '' || $adminChat === ''
+    || !hash_equals($secret, (string)($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? ''))) {
+    http_response_code(403); exit;
+}
+$update = json_decode(file_get_contents('php://input'), true);
+$chat = $update['message']['chat']['id'] ?? $update['callback_query']['message']['chat']['id'] ?? '';
+if ((string)$chat !== $adminChat) { http_response_code(403); exit; }
 
 // ========================================================================
 // SANGAT PENTING: FAST-CLOSE CONNECTION (ANTI-TIMEOUT)
@@ -35,7 +43,9 @@ global $pdo;
 // ========================================================================
 if (isset($update["update_id"])) {
     $update_id = $update["update_id"];
-    $file_cache = __DIR__ . '/processed_updates.txt';
+    $cacheDir = __DIR__ . '/../storage/telegram/';
+    if (!is_dir($cacheDir)) mkdir($cacheDir, 0750, true);
+    $file_cache = $cacheDir . 'processed_updates.txt';
     $processed = file_exists($file_cache) ? file($file_cache, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
     
     if (in_array((string)$update_id, $processed)) {
@@ -56,7 +66,7 @@ if (isset($update["update_id"])) {
 // ========================================================================
 if (isset($update["message"])) {
     $chat_id = $update["message"]["chat"]["id"];
-    $pesan_masuk = trim(preg_replace('/\s+/', ' ', strtolower($update["message"]["text"])));
+    $pesan_masuk = trim(preg_replace('/\s+/', ' ', strtolower($update["message"]["text"] ?? '')));
 
     if ($pesan_masuk === '/start') {
         $balasan = "Halo! Saya Asisten Cerdas SILANGKAR. 🚢\n\nUntuk mencari file pegawai secara interaktif, ketik:\n*cek file [nama pegawai]*\n\nContoh:\n`cek file zailani`\n`cek file abdul ahmad`";
@@ -90,7 +100,7 @@ if (isset($update["message"])) {
                 kirimPesan($chat_id, "📭 Pegawai dengan nama *" . ucwords($input_pegawai) . "* tidak ditemukan di database.", $token_bot);
             }
         } catch (PDOException $e) {
-            kirimPesan($chat_id, "❌ Error Database: " . $e->getMessage(), $token_bot);
+            kirimPesan($chat_id, "❌ Terjadi kesalahan database.", $token_bot);
         }
     } 
     else {
@@ -192,7 +202,7 @@ elseif (isset($update["callback_query"])) {
             }
         }
     } catch (PDOException $e) {
-        kirimPesan($chat_id, "❌ Terjadi kesalahan database: " . $e->getMessage(),$token_bot);
+        kirimPesan($chat_id, "❌ Terjadi kesalahan database.",$token_bot);
     }
 }
 
@@ -242,8 +252,8 @@ function eksekusiCurl($url,$data) {
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_POSTFIELDS,$data);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false); 
-    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
     
     // Waktu tunggu dimaksimalkan agar dokumen besar tidak terpotong
     curl_setopt($ch, CURLOPT_TIMEOUT, 120); 

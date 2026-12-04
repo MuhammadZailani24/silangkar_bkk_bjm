@@ -14,11 +14,6 @@ class AdminController {
             exit;
         }
 
-        try {
-            $pdo->exec("ALTER TABLE reports_master ADD COLUMN is_penugasan TINYINT(1) DEFAULT 0");
-        } catch (Exception $e) {
-            // Abaikan jika kolom sudah ada
-        }
 
         BackupHelper::runAutomaticBackup($pdo);
 
@@ -99,8 +94,8 @@ class AdminController {
         Report::ensureContributorsColumn($pdo);
 
         try {
-            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Tidak Ada' WHERE kategori_laporan IN ('GENDEC', 'OMKABA') AND sub_kategori <> 'Tidak Ada'");
-            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE kategori_laporan NOT IN ('GENDEC', 'OMKABA') AND sub_kategori NOT IN ('Dalam Kota', 'Luar Kota')");
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Tidak Ada' WHERE kategori_laporan IN ('GENDEC', 'OMKABA') AND (sub_kategori IS NULL OR sub_kategori <> 'Tidak Ada')");
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE kategori_laporan NOT IN ('GENDEC', 'OMKABA') AND (sub_kategori IS NULL OR sub_kategori NOT IN ('Dalam Kota', 'Luar Kota'))");
         } catch (Exception $e) {}
 
         $kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : 'COP';
@@ -173,10 +168,11 @@ class AdminController {
 
         try {
             Report::ensureContributorsColumn($pdo);
+            Report::ensureActivityTable($pdo);
             $searchParam = "%{$keyword}%";
 
             $subSql = $isGendec ? "" : " AND rm.sub_kategori = ? ";
-            $stmt = $pdo->prepare("SELECT rm.id_report, rm.nama_kapal, rm.tanggal_pemeriksaan, rm.waktu_upload, rm.petugas_pembantu, u.nama_lengkap 
+            $stmt = $pdo->prepare("SELECT rm.id_report, rm.nama_kapal, rm.tanggal_pemeriksaan, rm.waktu_upload, rm.petugas_pembantu, rm.id_user, u.nama_lengkap
                                    FROM reports_master rm 
                                    JOIN users u ON rm.id_user = u.id_user 
                                    WHERE rm.kategori_laporan = ? " . $subSql . " AND rm.status = 'selesai' 
@@ -206,7 +202,7 @@ class AdminController {
             $jsonOut([
                 'error'  => 'Query pencarian di database gagal dijalankan.',
                 'code'   => 'DB_ERROR',
-                'detail' => $e->getMessage()
+                'detail' => 'Hubungi administrator jika masalah berlanjut.'
             ], 500);
         }
     }
@@ -330,7 +326,7 @@ class AdminController {
             
             $uploaded = [];
             foreach ($files as $f) {
-                $uploaded[trim($f['jenis_syarat'])] = trim($f['nama_file_asli']);
+                $uploaded[trim($f['jenis_syarat'])][] = trim($f['nama_file_asli']);
             }
 
             $formattedListHtml = [];
@@ -340,8 +336,8 @@ class AdminController {
             foreach ($rules as $syarat => $is_wajib) {
                 $syarat = trim($syarat);
                 if (isset($uploaded[$syarat])) {
-                    $formattedListHtml[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars($uploaded[$syarat]);
-                    $formattedListExcel[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars($uploaded[$syarat]);
+                    $formattedListHtml[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars(implode(', ', $uploaded[$syarat]));
+                    $formattedListExcel[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars(implode(', ', $uploaded[$syarat]));
                     unset($uploaded[$syarat]); 
                 } else {
                     if ($isDraft || $is_wajib) {
@@ -355,8 +351,8 @@ class AdminController {
             }
             
             foreach ($uploaded as $syarat => $namaFile) {
-                $formattedListHtml[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars($namaFile);
-                $formattedListExcel[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars($namaFile);
+                $formattedListHtml[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars(implode(', ', $namaFile));
+                $formattedListExcel[] = "<b>" . htmlspecialchars($syarat) . "</b> : " . htmlspecialchars(implode(', ', $namaFile));
             }
 
             $r['jenis_dan_syarat_html'] = implode('<br>', $formattedListHtml);
@@ -558,30 +554,12 @@ class AdminController {
         require_once __DIR__ . '/../../views/admin/detail_report.php';
     }
 
-    public static function downloadFile() {
-        if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
-            header("Location: " . BASE_URL . "/login");
-            exit;
-        }
-        $file_sistem = isset($_GET['file']) ? basename($_GET['file']) : '';
-        $file_asli = isset($_GET['name']) ? $_GET['name'] : 'dokumen';
-        $filePath = __DIR__ . '/../../public/uploads/reports/' . $file_sistem;
-
-        if (file_exists($filePath)) {
-            header('Content-Description: File Transfer');
-            header('Content-Type: application/octet-stream');
-            header('Content-Disposition: attachment; filename="' . basename($file_asli) . '"');
-            header('Expires: 0');
-            header('Cache-Control: must-revalidate');
-            header('Pragma: public');
-            header('Content-Length: ' . filesize($filePath));
-            readfile($filePath);
-            exit;
-        } else {
-            $_SESSION['error'] = "File fisik tidak ditemukan di server.";
-            header("Location: " . BASE_URL . "/dashboard-admin");
-            exit;
-        }
+    public static function downloadFile($pdo) {
+        if (strtolower($_SESSION['role'] ?? '') !== 'admin') { http_response_code(403); exit; }
+        $stmt = $pdo->prepare("SELECT id_file FROM report_files WHERE nama_file_sistem = ? LIMIT 1");
+        $stmt->execute([basename((string)($_GET['file'] ?? ''))]);
+        $_GET['id_file'] = (int)$stmt->fetchColumn();
+        ReportController::download($pdo);
     }
 
     public static function deleteReport($pdo) {
@@ -590,16 +568,11 @@ class AdminController {
             exit;
         }
         $id_report = isset($_GET['id']) ? intval($_GET['id']) : 0;
-        $files = Report::getFilesByReportId($pdo, $id_report);
-        foreach ($files as $f) {
-            $filePath = __DIR__ . '/../../public/uploads/reports/' . $f->nama_file_sistem;
-            if (file_exists($filePath)) {
-                unlink($filePath);
-            }
+        if (Report::deleteFolder($pdo, $id_report, $_SESSION['id_user'], true)) {
+            $_SESSION['success'] = 'Laporan berhasil dihapus oleh admin.';
+        } else {
+            $_SESSION['error'] = 'Laporan tidak ditemukan atau gagal dihapus.';
         }
-        $pdo->prepare("DELETE FROM report_files WHERE id_report = ?")->execute([$id_report]);
-        $pdo->prepare("DELETE FROM reports_master WHERE id_report = ?")->execute([$id_report]);
-        $_SESSION['success'] = "Laporan berhasil dihapus sepenuhnya oleh admin.";
         header("Location: " . BASE_URL . "/admin-all-drafts");
         exit;
     }
@@ -618,25 +591,29 @@ class AdminController {
             $stmt->execute([$id_file]);
             $fileData = $stmt->fetch();
 
-            if ($fileData) {
-                $id_user = $fileData->id_user;
-                $nama_file = $fileData->nama_file_asli;
-                $kategori = $fileData->kategori_laporan;
-                $jenis_syarat = $fileData->jenis_syarat ?? 'Berkas Dokumen';
-                $filePath = __DIR__ . '/../../public/uploads/reports/' . $fileData->nama_file_sistem;
-                
-                if (file_exists($filePath)) {
-                    unlink($filePath);
+            if ($fileData && (int)$fileData->id_report === $id_report) {
+                try {
+                    $pdo->beginTransaction();
+                    $lock = $pdo->prepare("SELECT id_report FROM reports_master WHERE id_report = ? FOR UPDATE");
+                    $lock->execute([$id_report]);
+                    if (!$lock->fetchColumn()) throw new RuntimeException('Folder tidak ditemukan.');
+                    $del = $pdo->prepare("DELETE FROM report_files WHERE id_file = ? AND id_report = ?");
+                    $del->execute([$id_file, $id_report]);
+                    if ($del->rowCount() !== 1) throw new RuntimeException('Berkas tidak ditemukan.');
+                    $pesan = 'Berkas [' . $fileData->jenis_syarat . '] (' . $fileData->nama_file_asli . ') pada laporan ' . $fileData->kategori_laporan . ' telah dihapus oleh Admin. Alasan: ' . $alasan;
+                    $stmtNotif = $pdo->prepare("INSERT INTO notifications (id_user, id_report, pesan, status) VALUES (?, ?, ?, 'unread')");
+                    $stmtNotif->execute([$fileData->id_user, $id_report, $pesan]);
+                    $pdo->commit();
+                    $filePath = __DIR__ . '/../../public/uploads/reports/' . basename($fileData->nama_file_sistem);
+                    if (is_file($filePath) && !unlink($filePath)) error_log('[SILANGKAR] Berkas yatim perlu dibersihkan');
+                    $_SESSION['success'] = 'Berkas berhasil dihapus dan notifikasi dikirim ke pegawai.';
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) $pdo->rollBack();
+                    error_log('[SILANGKAR] Hapus berkas admin: ' . $e->getMessage());
+                    $_SESSION['error'] = 'Gagal menghapus berkas.';
                 }
-                $del = $pdo->prepare("DELETE FROM report_files WHERE id_file = ?");
-                $del->execute([$id_file]);
-                
-                $pesan_notif = "Berkas [$jenis_syarat] ($nama_file) pada laporan $kategori telah dihapus oleh Admin. Alasan: $alasan";
-                $stmtNotif = $pdo->prepare("INSERT INTO notifications (id_user, id_report, pesan, status) VALUES (?, ?, ?, 'unread')");
-                $stmtNotif->execute([$id_user, $id_report, $pesan_notif]);
-                $_SESSION['success'] = "Berkas berhasil dihapus dan notifikasi telah dikirim ke pegawai.";
             } else {
-                $_SESSION['error'] = "Berkas tidak ditemukan.";
+                $_SESSION['error'] = 'Berkas tidak ditemukan.';
             }
             header("Location: " . BASE_URL . "/admin-detail-report?id=" . $id_report);
             exit;
@@ -708,10 +685,9 @@ class AdminController {
                 w.nama_wilayah,
                 rm.kategori_laporan,
                 rm.sub_kategori,
-                COUNT(rm.id_report) AS jumlah
+                COUNT(DISTINCT rm.id_report) AS jumlah
             FROM wilayah_kerja w 
-            LEFT JOIN users u ON w.id_wilayah = u.id_wilayah 
-            LEFT JOIN reports_master rm ON u.id_user = rm.id_user 
+            LEFT JOIN reports_master rm ON w.id_wilayah = rm.id_wilayah
                 AND rm.status = 'selesai'
                 AND (
                     YEAR(rm.tanggal_pemeriksaan) = :tahun1 
@@ -883,30 +859,22 @@ class AdminController {
     }
 
     public static function storeDocument($pdo) {
-        if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_SESSION['role']) && strtolower($_SESSION['role']) == 'admin') {
-            $jenis = trim($_POST['jenis_doc']);
-            if (isset($_FILES['doc_file']) && $_FILES['doc_file']['error'] == 0) {
-                $fileName = $_FILES['doc_file']['name'];
-                $fileTmp = $_FILES['doc_file']['tmp_name'];
-                $fileSize = $_FILES['doc_file']['size'];
-                $fileExt = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-                $targetDir = __DIR__ . '/../../public/uploads/admin_docs/';
-                
-                if (!is_dir($targetDir)) { mkdir($targetDir, 0777, true); }
-                
-                $newSystemName = uniqid('DOC_', true) . '.' . $fileExt;
-                if (move_uploaded_file($fileTmp, $targetDir . $newSystemName)) {
-                    AdminDocument::create($pdo, $jenis, $fileName, $newSystemName, $fileSize);
-                    $_SESSION['success'] = "Dokumen $jenis berhasil diunggah!";
-                } else {
-                    $_SESSION['error'] = "Gagal memindahkan file yang diunggah.";
-                }
-            } else {
-                $_SESSION['error'] = "Pilih file dokumen terlebih dahulu!";
-            }
-            header("Location: " . BASE_URL . "/admin-documents?jenis=" . urlencode($jenis));
-            exit;
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || strtolower($_SESSION['role'] ?? '') !== 'admin') return;
+        $jenis = trim((string)($_POST['jenis_doc'] ?? ''));
+        $dir = __DIR__ . '/../../public/uploads/admin_docs/';
+        $name = null;
+        try {
+            if (!in_array($jenis, ['SOP','Format Surat Tugas','Jadwal Pos Pelayanan'], true)) throw new RuntimeException('Jenis dokumen tidak valid.');
+            $file = $_FILES['doc_file'] ?? [];
+            $name = UploadHelper::move($file, $dir, 'DOC_');
+            if (!AdminDocument::create($pdo, $jenis, $file['name'], $name, $file['size'])) throw new RuntimeException('Pencatatan gagal.');
+            $_SESSION['success'] = 'Dokumen berhasil diunggah!';
+        } catch (Throwable $e) {
+            if ($name && is_file($dir . $name)) unlink($dir . $name);
+            error_log('[SILANGKAR] Upload dokumen: ' . $e->getMessage());
+            $_SESSION['error'] = 'Dokumen gagal diunggah. Periksa jenis dan ukuran berkas.';
         }
+        header('Location: ' . BASE_URL . '/admin-documents?jenis=' . urlencode($jenis)); exit;
     }
 
     public static function deleteDocument($pdo) {
@@ -923,25 +891,23 @@ class AdminController {
         }
     }
 
-    public static function downloadAdminDocument() {
-        $file_sistem = isset($_GET['file']) ? basename($_GET['file']) : '';
-        $file_asli = isset($_GET['name']) ? $_GET['name'] : 'dokumen';
-        $filePath = __DIR__ . '/../../public/uploads/admin_docs/' . $file_sistem;
-        if (file_exists($filePath)) {
-            header('Content-Description: File Transfer');
-            header('Content-Type: application/octet-stream');
-            header('Content-Disposition: attachment; filename="' . basename($file_asli) . '"');
-            header('Expires: 0');
-            header('Cache-Control: must-revalidate');
-            header('Pragma: public');
-            header('Content-Length: ' . filesize($filePath));
-            readfile($filePath);
-            exit;
+    public static function downloadAdminDocument($pdo) {
+        $id = (int)($_GET['id'] ?? 0);
+        if ($id) {
+            $stmt = $pdo->prepare("SELECT * FROM admin_documents WHERE id_doc = ?");
+            $stmt->execute([$id]);
         } else {
-            $_SESSION['error'] = "File fisik tidak ditemukan di server.";
-            header("Location: " . BASE_URL . "/home");
-            exit;
+            $stmt = $pdo->prepare("SELECT * FROM admin_documents WHERE nama_file_sistem = ? LIMIT 1");
+            $stmt->execute([basename((string)($_GET['file'] ?? ''))]);
         }
+        $doc = $stmt->fetch(PDO::FETCH_OBJ);
+        if (!$doc) { http_response_code(404); exit; }
+        $public = in_array($doc->jenis_doc, ['SOP','Format Surat Tugas'], true);
+        $role = strtolower($_SESSION['role'] ?? '');
+        if (!$public && !($role === 'admin' || ($role === 'pegawai' && $doc->jenis_doc === 'Jadwal Pos Pelayanan'))) {
+            http_response_code(403); exit;
+        }
+        UploadHelper::serve(__DIR__ . '/../../public/uploads/admin_docs/', $doc->nama_file_sistem, $doc->nama_file_asli, !empty($_GET['inline']));
     }
 
     public static function manageUsers($pdo) {
@@ -980,11 +946,16 @@ class AdminController {
             $username = trim($_POST['username']);
             $id_wilayah = intval($_POST['id_wilayah']);
             $role = trim($_POST['role']);
-            $password = trim($_POST['password']);
+            $password = trim($_POST['password'] ?? '');
+            if ($nama_lengkap === '' || $username === '' || !in_array($role, ['admin','pegawai'], true)
+                || ($id_user === (int)$_SESSION['id_user'] && $role !== 'admin')) {
+                $_SESSION['error'] = 'Data akun atau peran tidak valid.';
+                header('Location: ' . BASE_URL . '/admin-edit-user?id=' . $id_user); exit;
+            }
 
             if (!empty($password)) {
                 $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
-                $stmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, username = ?, id_wilayah = ?, role = ?, password = ? WHERE id_user = ?");
+                $stmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, username = ?, id_wilayah = ?, role = ?, password = ?, session_token = NULL WHERE id_user = ?");
                 $stmt->execute([$nama_lengkap, $username, $id_wilayah, $role, $hashedPassword, $id_user]);
             } else {
                 $stmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, username = ?, id_wilayah = ?, role = ? WHERE id_user = ?");
@@ -1004,6 +975,13 @@ class AdminController {
         $id_user = isset($_GET['id']) ? intval($_GET['id']) : 0;
         if ($id_user == $_SESSION['id_user']) {
             $_SESSION['error'] = "Anda tidak dapat menghapus akun Anda sendiri yang sedang aktif!";
+            header("Location: " . BASE_URL . "/admin-users");
+            exit;
+        }
+        $owned = $pdo->prepare("SELECT COUNT(*) FROM reports_master WHERE id_user = ?");
+        $owned->execute([$id_user]);
+        if ((int)$owned->fetchColumn() > 0) {
+            $_SESSION['error'] = 'Akun masih memiliki arsip. Penghapusan dibatalkan agar arsip tidak hilang.';
             header("Location: " . BASE_URL . "/admin-users");
             exit;
         }
@@ -1044,16 +1022,16 @@ class AdminController {
         }
 
         $docCounts = [
-            'Surat Tugas'          => 0,
+            'Format Surat Tugas'   => 0,
             'SOP'                  => 0,
             'Jadwal Pos Pelayanan' => 0,
         ];
 
         try {
-            $stmt = $pdo->query("SELECT jenis_dokumen, COUNT(*) AS total FROM admin_documents GROUP BY jenis_dokumen");
+            $stmt = $pdo->query("SELECT jenis_doc, COUNT(*) AS total FROM admin_documents GROUP BY jenis_doc");
             while ($row = $stmt->fetch(PDO::FETCH_OBJ)) {
-                if (isset($docCounts[$row->jenis_dokumen])) {
-                    $docCounts[$row->jenis_dokumen] = (int)$row->total;
+                if (isset($docCounts[$row->jenis_doc])) {
+                    $docCounts[$row->jenis_doc] = (int)$row->total;
                 }
             }
         } catch (Exception $e) {}

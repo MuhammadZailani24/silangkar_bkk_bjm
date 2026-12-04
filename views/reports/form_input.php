@@ -7,51 +7,20 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once __DIR__ . '/../../src/Models/Report.php';
 global $pdo;
 
-// ==========================================================================
-// AUTO PATCH DATABASE (khusus GENDEC)
-// Mencari kolom `jenis_syarat` di database aktif. Jika tipenya ENUM/SET atau
-// VARCHAR yang terlalu pendek (sehingga menolak "Cargo Manifest" &
-// "Manifest Penumpang"), kolom otomatis diubah menjadi VARCHAR(150).
-// Data lama tidak hilang. Berjalan sekali per sesi, gagal pun halaman tetap jalan.
-// ==========================================================================
-if (!function_exists('gendec_auto_patch_db')) {
-    function gendec_auto_patch_db($pdo) {
-        if (!empty($_SESSION['_gendec_patch_ok'])) return;
-        try {
-            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') return;
-
-            $cols = $pdo->query(
-                "SELECT TABLE_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, IS_NULLABLE, COLUMN_DEFAULT
-                   FROM information_schema.COLUMNS
-                  WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'jenis_syarat'"
-            )->fetchAll(PDO::FETCH_ASSOC);
-
-            foreach ($cols as $c) {
-                $tipe  = strtolower($c['DATA_TYPE']);
-                $panjang = (int)$c['CHARACTER_MAXIMUM_LENGTH'];
-                $perlu = in_array($tipe, ['enum', 'set'], true)
-                      || (in_array($tipe, ['varchar', 'char'], true) && $panjang < 100);
-                if (!$perlu) continue;
-
-                $tabel = str_replace('`', '``', $c['TABLE_NAME']);
-                $null  = ($c['IS_NULLABLE'] === 'YES') ? 'NULL' : 'NOT NULL';
-                $def   = ($c['COLUMN_DEFAULT'] !== null) ? ' DEFAULT ' . $pdo->quote($c['COLUMN_DEFAULT']) : '';
-                $pdo->exec("ALTER TABLE `{$tabel}` MODIFY `jenis_syarat` VARCHAR(150) {$null}{$def}");
-            }
-            $_SESSION['_gendec_patch_ok'] = true;
-        } catch (Throwable $e) {
-            error_log('[SILANGKAR] Auto patch GENDEC gagal: ' . $e->getMessage());
-        }
-    }
-}
-
 $id_draft = $_GET['id_draft'] ?? '';
 $draft_data = null;
 $uploaded_files = [];
+$submissionId = bin2hex(random_bytes(16));
+$_SESSION['_report_forms'][$submissionId] = time();
+foreach ($_SESSION['_report_forms'] as $key => $time) if ($time < time() - 3600) unset($_SESSION['_report_forms'][$key]);
 
 // Jika ini adalah draft yang dilanjutkan (tanpa menimpa id_user pembuat pertama)
 if (!empty($id_draft)) {
     $draft_data = Report::getById($pdo, $id_draft);
+    if (!Report::canAccessDraft($draft_data)) {
+        $_SESSION['error'] = 'Draft tidak tersedia atau bukan wilayah Anda.';
+        header('Location: ' . BASE_URL . '/dashboard-pegawai'); exit;
+    }
     if ($draft_data) {
         $kategori = $draft_data->kategori_laporan;
         $sub = $draft_data->sub_kategori;
@@ -65,66 +34,11 @@ if (!empty($id_draft)) {
     $sub = $_GET['sub'] ?? 'Tidak Ada';
 }
 
+$kategori = ReportController::normalizeCategory($kategori);
+$sub = ReportController::normalizeSub($kategori, $sub);
 $display_sub = str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'], $sub);
-
-if ($kategori === 'SSCC') {
-    if ($sub === 'Dalam Kota') {
-        $rules = [
-            'Surat Tugas' => true,
-            'Permohonan Agen' => true,
-            'SPK' => true,
-            'Dokumentasi' => true,
-            'Hasil Pemeriksaan' => true,
-            'Berita Acara Pemeriksaan' => true,
-            'Sertifikat SSCC' => true
-        ];
-    } else {
-        $rules = [
-            'Surat Tugas' => true,
-            'Permohonan Agen' => true,
-            'SPK' => true,
-            'Dokumentasi' => true,
-            'Hasil Pemeriksaan' => true,
-            'Berita Acara Pemeriksaan' => true,
-            'Sertifikat SSCC' => true,
-            'Berkas RPL' => false 
-        ];
-    }
-} elseif ($kategori === 'SSCEC') {
-    if ($sub === 'Dalam Kota') {
-        $rules = [
-            'Permohonan Agen' => true, 
-            'Surat Tugas' => true, 
-            'Berita Acara Pemeriksaan' => true, 
-            'Dokumentasi Kegiatan' => true, 
-            'Hasil Pemeriksaan Atau Rekomendasi' => true, 
-            'Sertifikat' => false 
-        ];
-    } else {
-        $rules = [
-            'Permohonan Agen' => true, 
-            'Surat Tugas' => true, 
-            'Berita Acara Pemeriksaan' => true, 
-            'Dokumentasi Kegiatan' => true, 
-            'Hasil Pemeriksaan Atau Rekomendasi' => true, 
-            'Sertifikat' => false, 
-            'Berkas RPL' => false  
-        ];
-    }
-} else {
-    $rules = ReportController::getRules($kategori, $sub);
-}
-
-// GENDEC: syarat lama dipertahankan + tambah Cargo Manifest & Manifest Penumpang
-if ($kategori === 'GENDEC') {
-    gendec_auto_patch_db($pdo);
-    if (!is_array($rules)) { $rules = []; }
-    foreach (['Cargo Manifest', 'Manifest Penumpang'] as $syarat_baru) {
-        if (!array_key_exists($syarat_baru, $rules)) {
-            $rules[$syarat_baru] = true; // true = Wajib, ubah ke false jika ingin Opsional
-        }
-    }
-}
+// Daftar persyaratan hanya dari satu sumber, sama persis dengan validasi server.
+$rules = ReportController::getRules($kategori, $sub);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -299,13 +213,15 @@ if ($kategori === 'GENDEC') {
         <p style="color: #64748b; font-size: 14px; margin-bottom: 25px;">Unggah dokumen pendukung sesuai syarat. Setiap syarat dapat diunggah hingga 10 file sekaligus.</p>
 
         <?php if(isset($_SESSION['error'])): ?>
-            <div class="alert-error"><?= $_SESSION['error']; unset($_SESSION['error']); ?></div>
+            <div class="alert-error"><?= htmlspecialchars($_SESSION['error']); unset($_SESSION['error']); ?></div>
         <?php endif; ?>
         <?php if(isset($_SESSION['success'])): ?>
-            <div class="alert-success"><?= $_SESSION['success']; unset($_SESSION['success']); ?></div>
+            <div class="alert-success"><?= htmlspecialchars((string)$_SESSION['success'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['success']); ?></div>
         <?php endif; ?>
 
         <form action="<?= BASE_URL ?>/process-upload" method="POST" enctype="multipart/form-data">
+                <?= csrf_input() ?>
+                <input type="hidden" name="submission_id" value="<?= htmlspecialchars($submissionId) ?>">
             <input type="hidden" name="id_draft" value="<?= htmlspecialchars($id_draft) ?>">
             <input type="hidden" name="kategori_laporan" value="<?= htmlspecialchars($kategori) ?>">
             <input type="hidden" name="sub_kategori" value="<?= htmlspecialchars($sub) ?>">
@@ -324,7 +240,7 @@ if ($kategori === 'GENDEC') {
 
             <?php foreach($rules as $syarat => $is_wajib): 
                 $is_already_uploaded = !empty($uploaded_files[$syarat]);
-                $is_wajib_html = ($is_wajib && !$is_already_uploaded) ? 'required' : '';
+                $is_wajib_html = '';
             ?>
                 <div class="file-box">
                     <label>
@@ -345,7 +261,7 @@ if ($kategori === 'GENDEC') {
                                         <span class="draft-file-name">
                                             📄 <?= htmlspecialchars($file->nama_file_asli) ?>
                                         </span>
-                                        <a href="<?= BASE_URL ?>/delete-file-pegawai?id_file=<?= $file->id_file ?>&id_report=<?= $id_draft ?>&from=draft" onclick="return confirm('Yakin ingin menghapus file ini dari draft?');" class="draft-file-delete">
+                                        <a data-post-action="1" href="<?= BASE_URL ?>/delete-file-pegawai?id_file=<?= $file->id_file ?>&id_report=<?= $id_draft ?>&from=draft" onclick="return confirm('Yakin ingin menghapus file ini dari draft?');" class="draft-file-delete">
                                             🗑️ Hapus
                                         </a>
                                     </li>
@@ -365,5 +281,19 @@ if ($kategori === 'GENDEC') {
 
         <a href="<?= BASE_URL ?>/pegawai-input" class="back-link">&larr; Kembali ke Pilihan Kategori</a>
     </div>
+<script>
+document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-post-action]');
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = link.href;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = '_csrf';
+    token.value = <?= json_encode(csrf_token()) ?>;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+});
+</script>
 </body>
 </html>

@@ -456,7 +456,7 @@ if (session_status() === PHP_SESSION_NONE) {
             <div id="realtime-clock" class="clock-box">Memuat Waktu...</div>
             <div class="footer-btns">
                 <a href="<?= BASE_URL ?>/profile" class="btn-action btn-profile">Atur Profil</a>
-                <a href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
+                <a data-post-action="1" href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
             </div>
         </div>
     </div>
@@ -601,5 +601,19 @@ if (session_status() === PHP_SESSION_NONE) {
             window.addEventListener('DOMContentLoaded', () => updateDarkModeButton(true));
         }
     </script>
+<script>
+document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-post-action]');
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = link.href;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = '_csrf';
+    token.value = <?= json_encode(csrf_token()) ?>;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+});
+</script>
 </body>
 </html>

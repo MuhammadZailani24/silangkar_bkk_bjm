@@ -2,23 +2,33 @@
 // File: public/index.php
 /** @var mixed $pdo */
 
-require_once '../config/config.php'; // Sesi sudah dimulai di sini
-require_once '../config/database.php';
-require_once '../src/Controllers/AuthController.php';
-require_once '../src/Controllers/ProfileController.php';
-require_once '../src/Controllers/ReportController.php';
-require_once '../src/Controllers/AdminController.php';
-require_once '../src/Controllers/PegawaiController.php';
+require_once __DIR__ . '/../config/config.php'; // Sesi sudah dimulai di sini
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../src/Controllers/AuthController.php';
+require_once __DIR__ . '/../src/Controllers/ProfileController.php';
+require_once __DIR__ . '/../src/Controllers/ReportController.php';
+require_once __DIR__ . '/../src/Controllers/AdminController.php';
+require_once __DIR__ . '/../src/Controllers/PegawaiController.php';
+Report::ensureActivityTable($pdo);
 
 $url = isset($_GET['url']) ? rtrim($_GET['url'], '/') : 'home';
 $url = filter_var($url, FILTER_SANITIZE_URL);
 $url_parts = explode('/', $url);
 $route = $url_parts[0];
 
+// All mutations must be intentional POST requests with a valid session-bound token.
+$writeRoutes = ['process-register','process-login','logout','process-profile','admin-delete-report','admin-delete-file',
+    'admin-upload-document','admin-delete-document','admin-backup','admin-update-user','admin-delete-user',
+    'admin-create-draft','process-upload','delete-report-pegawai','delete-file-pegawai','add-file-pegawai'];
+if (in_array($route, $writeRoutes, true) || ($route === 'login' && $_SERVER['REQUEST_METHOD'] === 'POST')) require_csrf();
+
 switch ($route) {
+    case 'report-file':
+        ReportController::download($pdo);
+        break;
     case 'home':
     case '':
-        require_once '../views/landing.php';
+        require_once __DIR__ . '/../views/landing.php';
         break;
 
     case 'login':
@@ -31,12 +41,12 @@ switch ($route) {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             AuthController::login($pdo);
         } else {
-            require_once '../views/auth/login.php';
+            require_once __DIR__ . '/../views/auth/login.php';
         }
         break;
         
     case 'register':
-        require_once '../views/auth/register.php';
+        require_once __DIR__ . '/../views/auth/register.php';
         break;
         
     case 'process-register':
@@ -48,7 +58,7 @@ switch ($route) {
         break;
         
     case 'logout':
-        AuthController::logout();
+        AuthController::logout($pdo);
         break;
 
     case 'profile':
@@ -117,7 +127,7 @@ switch ($route) {
             header("Location: " . BASE_URL . "/login");
             exit;
         }
-        AdminController::downloadFile();
+        AdminController::downloadFile($pdo);
         break;
 
     case 'admin-delete-report':
@@ -161,7 +171,7 @@ switch ($route) {
         break;
 
     case 'admin-download-document':
-        AdminController::downloadAdminDocument();
+        AdminController::downloadAdminDocument($pdo);
         break;
 
     case 'admin-backup':
@@ -259,7 +269,7 @@ switch ($route) {
             header("Location: " . BASE_URL . "/login");
             exit;
         }
-        require_once '../views/reports/form_input.php';
+        require_once __DIR__ . '/../views/reports/form_input.php';
         break;
 
     case 'process-upload':
@@ -303,7 +313,7 @@ switch ($route) {
         break;
 
     case 'public-documents':
-        require_once '../views/public_documents.php';
+        require_once __DIR__ . '/../views/public_documents.php';
         break;
 
     case 'admin-all-drafts':

@@ -754,7 +754,7 @@ function getBadgeAksi($aksi) {
             <div id="realtime-clock" class="clock-box">Memuat Waktu...</div>
             <div class="footer-btns">
                 <a href="<?= BASE_URL ?>/profile" class="btn-action btn-profile">Atur Profil</a>
-                <a href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
+                <a data-post-action="1" href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
             </div>
         </div>
     </div>
@@ -949,8 +949,8 @@ function getBadgeAksi($aksi) {
             window.addEventListener('DOMContentLoaded', () => updateDarkModeButton(true));
         }
 
-        const wilayahDetails = <?= json_encode($chartDetails) ?>;
-        const tahunAktifChart = <?= json_encode($tahunAktif) ?>;
+        const wilayahDetails = <?= json_encode($chartDetails, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+        const tahunAktifChart = <?= json_encode($tahunAktif, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 
         window.addEventListener('load', function() {
             const canvas = document.getElementById('wilayahChart');
@@ -964,10 +964,10 @@ function getBadgeAksi($aksi) {
             new Chart(ctx, {
                 type: 'bar',
                 data: {
-                    labels: <?= json_encode($labels) ?>,
+                    labels: <?= json_encode($labels, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>,
                     datasets: [{
                         label: 'Total Berkas Laporan (' + tahunAktifChart + ')',
-                        data: <?= json_encode($totals) ?>,
+                        data: <?= json_encode($totals, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>,
                         backgroundColor: primaryGradient,
                         borderColor: 'rgba(5, 150, 105, 1)',
                         borderWidth: 0,
@@ -1058,5 +1058,19 @@ function getBadgeAksi($aksi) {
             });
         });
     </script>
+<script>
+document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-post-action]');
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = link.href;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = '_csrf';
+    token.value = <?= json_encode(csrf_token()) ?>;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+});
+</script>
 </body>
 </html>

@@ -1,8 +1,7 @@
-# File: public/.htaccess
 Options -Indexes
 RewriteEngine On
-
-# Jika yang diakses bukan file atau folder nyata, arahkan ke index.php
+RewriteRule ^(?:fix_admin\.php|processed_updates\.txt|log_telegram\.txt)$ - [F,NC,L]
+RewriteRule ^uploads(?:/|$) - [F,NC,L]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^(.*)$ index.php?url=$1 [QSA,L]

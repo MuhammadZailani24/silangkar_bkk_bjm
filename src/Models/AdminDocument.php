@@ -19,13 +19,13 @@ class AdminDocument {
         $stmt->execute([$id_doc]);
         $doc = $stmt->fetch();
         
-        if($doc) {
-            $filePath = __DIR__ . '/../../public/uploads/admin_docs/' . $doc->nama_file_sistem;
-            if(file_exists($filePath)) {
-                unlink($filePath);
-            }
+        if ($doc) {
             $del = $pdo->prepare("DELETE FROM admin_documents WHERE id_doc = ?");
-            return $del->execute([$id_doc]);
+            $del->execute([$id_doc]);
+            if ($del->rowCount() !== 1) return false;
+            $filePath = __DIR__ . '/../../public/uploads/admin_docs/' . basename($doc->nama_file_sistem);
+            if (is_file($filePath) && !unlink($filePath)) error_log('[SILANGKAR] Dokumen yatim perlu dibersihkan');
+            return true;
         }
         return false;
     }

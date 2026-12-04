@@ -114,10 +114,15 @@
         <h2>Registrasi Pegawai</h2>
         
         <?php if(isset($_SESSION['error'])): ?>
-            <div class="alert-error"><?= $_SESSION['error']; unset($_SESSION['error']); ?></div>
+            <div class="alert-error"><?= htmlspecialchars((string)$_SESSION['error'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['error']); ?></div>
         <?php endif; ?>
 
         <form action="<?= BASE_URL ?>/process-register" method="POST">
+                <?= csrf_input() ?>
+                <div class="form-group">
+                    <label for="registration_code">Kode Undangan Pegawai</label>
+                    <input id="registration_code" name="registration_code" type="password" autocomplete="off" required placeholder="Minta kode kepada administrator">
+                </div>
             <div class="form-group">
                 <label>Nama Lengkap</label>
                 <input type="text" name="nama_lengkap" required placeholder="Masukkan nama lengkap">

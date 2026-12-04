@@ -519,7 +519,7 @@ $wilayahList = $wilayahList ?? [];
             <div id="realtime-clock" class="clock-box">Memuat Waktu...</div>
             <div class="footer-btns">
                 <a href="<?= BASE_URL ?>/profile" class="btn-action btn-profile">Atur Profil</a>
-                <a href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
+                <a data-post-action="1" href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
             </div>
         </div>
     </div>
@@ -539,6 +539,7 @@ $wilayahList = $wilayahList ?? [];
 
         <div class="card">
             <form action="<?= BASE_URL ?>/admin-update-user" method="POST">
+                <?= csrf_input() ?>
                 <input type="hidden" name="id_user" value="<?= htmlspecialchars($u_id) ?>">
 
                 <div class="form-group">
@@ -681,5 +682,19 @@ $wilayahList = $wilayahList ?? [];
         // (Opsional) Hapus baris di bawah ini jika Anda TIDAK ingin mengecek seketika saat halaman dimuat
         // checkForNewUsers(); 
     </script>
+<script>
+document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-post-action]');
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = link.href;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = '_csrf';
+    token.value = <?= json_encode(csrf_token()) ?>;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+});
+</script>
 </body>
 </html>

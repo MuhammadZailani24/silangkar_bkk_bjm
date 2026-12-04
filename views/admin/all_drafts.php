@@ -175,10 +175,10 @@ if (session_status() === PHP_SESSION_NONE) {
     </div>
 
     <?php if(isset($_SESSION['success'])): ?>
-        <div class="alert-success"><?= $_SESSION['success']; unset($_SESSION['success']); ?></div>
+        <div class="alert-success"><?= htmlspecialchars((string)$_SESSION['success'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['success']); ?></div>
     <?php endif; ?>
     <?php if(isset($_SESSION['error'])): ?>
-        <div class="alert-error">⚠️ <?= $_SESSION['error']; unset($_SESSION['error']); ?></div>
+        <div class="alert-error">⚠️ <?= htmlspecialchars((string)$_SESSION['error'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['error']); ?></div>
     <?php endif; ?>
 
     <p style="color: #475569; margin-bottom: 25px; line-height:1.5;">Halaman ini menampilkan seluruh draft penugasan yang pernah Anda buat untuk pegawai. Anda dapat memantau mana yang masih kosong dan mana yang sudah diselesaikan oleh pegawai.</p>
@@ -209,7 +209,7 @@ if (session_status() === PHP_SESSION_NONE) {
                 
                 <div class="action-btns">
                     <a href="<?= BASE_URL ?>/admin-detail-report?id=<?= $draft->id_report ?>" class="btn-lihat">👁️ Lihat Berkas Pekerjaan</a>
-                    <a href="<?= BASE_URL ?>/admin-delete-report?id=<?= $draft->id_report ?>" onclick="return confirm('Yakin ingin menghapus riwayat penugasan ini secara permanen?');" class="btn-hapus">🗑️ Hapus</a>
+                    <a data-post-action="1" href="<?= BASE_URL ?>/admin-delete-report?id=<?= $draft->id_report ?>" onclick="return confirm('Yakin ingin menghapus riwayat penugasan ini secara permanen?');" class="btn-hapus">🗑️ Hapus</a>
                 </div>
             </div>
             <?php endforeach; ?>
@@ -217,5 +217,19 @@ if (session_status() === PHP_SESSION_NONE) {
     <?php endif; ?>
 </div>
 
+<script>
+document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-post-action]');
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = link.href;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = '_csrf';
+    token.value = <?= json_encode(csrf_token()) ?>;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+});
+</script>
 </body>
 </html>

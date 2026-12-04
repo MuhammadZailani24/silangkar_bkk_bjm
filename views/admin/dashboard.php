@@ -625,7 +625,7 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
             <div id="realtime-clock" class="clock-box">Memuat Waktu...</div>
             <div class="footer-btns">
                 <a href="<?= BASE_URL ?>/profile" class="btn-action btn-profile">Atur Profil</a>
-                <a href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
+                <a data-post-action="1" href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
             </div>
         </div>
     </div>
@@ -643,10 +643,10 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
         </div>
 
         <?php if(isset($_SESSION['success'])): ?>
-            <div class="alert-success"><?= $_SESSION['success']; unset($_SESSION['success']); ?></div>
+            <div class="alert-success"><?= htmlspecialchars((string)$_SESSION['success'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['success']); ?></div>
         <?php endif; ?>
         <?php if(isset($_SESSION['error'])): ?>
-            <div class="alert-error"><?= $_SESSION['error']; unset($_SESSION['error']); ?></div>
+            <div class="alert-error"><?= htmlspecialchars((string)$_SESSION['error'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['error']); ?></div>
         <?php endif; ?>
 
         <div class="card-backup">
@@ -656,7 +656,7 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
             <p style="font-size: 13px; margin-bottom: 12px; line-height: 1.5;">
                 Sistem secara otomatis membuat cadangan lengkap database dan dokumen fisik setiap hari di background. Anda juga dapat mengunduh salinan backup terbaru secara manual kapan saja.
             </p>
-            <a href="<?= BASE_URL ?>/admin-backup" class="btn-backup">
+            <a data-post-action="1" href="<?= BASE_URL ?>/admin-backup" class="btn-backup">
                 📥 Download Backup Sistem (Manual)
             </a>
         </div>
@@ -707,7 +707,7 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
                     
                     <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                         <a href="<?= BASE_URL ?>/admin-detail-report?id=<?= $draft->id_report ?>" style="background: #0284c7; color: white; text-decoration: none; padding: 8px 12px; border-radius: 6px; font-size: 13px; font-weight: bold; display: inline-block; text-align: center; flex: 1;">👁️ Lihat Isi Draft</a>
-                        <a href="<?= BASE_URL ?>/admin-delete-report?id=<?= $draft->id_report ?>" onclick="return confirm('Yakin ingin menghapus draft penugasan ini?');" style="background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; text-decoration: none; padding: 8px 12px; border-radius: 6px; font-size: 13px; font-weight: bold; display: inline-block; text-align: center;">🗑️ Hapus</a>
+                        <a data-post-action="1" href="<?= BASE_URL ?>/admin-delete-report?id=<?= $draft->id_report ?>" onclick="return confirm('Yakin ingin menghapus draft penugasan ini?');" style="background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; text-decoration: none; padding: 8px 12px; border-radius: 6px; font-size: 13px; font-weight: bold; display: inline-block; text-align: center;">🗑️ Hapus</a>
                     </div>
                 </div>
                 <?php endforeach; ?>
@@ -779,6 +779,7 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
             <h3 style="margin-top: 0; color: #064e3b; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px;">Buat Draft Penugasan Baru</h3>
             
             <form action="<?= BASE_URL ?>/admin-create-draft" method="POST">
+                <?= csrf_input() ?>
                 <div style="margin-bottom: 15px;">
                     <label style="display: block; font-weight: bold; margin-bottom: 5px; font-size: 14px; color: #334155;">Pilih Wilayah Kerja Tujuan:</label>
                     <select name="id_wilayah" required style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; color: #000;">
@@ -928,5 +929,19 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
 
         setInterval(checkNewUploads, 10000);
     </script>
+<script>
+document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-post-action]');
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = link.href;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = '_csrf';
+    token.value = <?= json_encode(csrf_token()) ?>;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+});
+</script>
 </body>
 </html>

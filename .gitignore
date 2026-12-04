@@ -1,0 +1,7 @@
+/config/local.php
+/public/uploads/*
+!/public/uploads/.htaccess
+/storage/backups/
+/storage/telegram/
+/public/log_telegram.txt
+/public/processed_updates.txt

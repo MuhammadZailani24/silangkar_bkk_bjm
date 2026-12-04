@@ -570,7 +570,7 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
             <div id="realtime-clock" class="clock-box">Memuat Waktu...</div>
             <div class="footer-btns">
                 <a href="<?= BASE_URL ?>/profile" class="btn-action btn-profile">Atur Profil</a>
-                <a href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
+                <a data-post-action="1" href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
             </div>
         </div>
     </div>
@@ -588,10 +588,10 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
         </div>
 
         <?php if(isset($_SESSION['success'])): ?>
-            <div class="alert-success"><?= $_SESSION['success']; unset($_SESSION['success']); ?></div>
+            <div class="alert-success"><?= htmlspecialchars((string)$_SESSION['success'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['success']); ?></div>
         <?php endif; ?>
         <?php if(isset($_SESSION['error'])): ?>
-            <div class="alert-error"><?= $_SESSION['error']; unset($_SESSION['error']); ?></div>
+            <div class="alert-error"><?= htmlspecialchars((string)$_SESSION['error'], ENT_QUOTES, 'UTF-8'); unset($_SESSION['error']); ?></div>
         <?php endif; ?>
 
         <?php if (!empty($notifications)): ?>
@@ -639,7 +639,7 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
                         
                         <!-- TOMBOL HAPUS HANYA MUNCUL JIKA PEMBUATNYA ADALAH PEGAWAI YANG LOGIN (BUKAN ADMIN & BUKAN PEGAWAI LAIN) -->
                         <?php if (strtolower($draft->role) !== 'admin' && $draft->id_user == $_SESSION['id_user']): ?>
-                            <a href="<?= BASE_URL ?>/delete-report-pegawai?id=<?= $draft->id_report ?>" onclick="return confirm('Yakin ingin membuang draft ini? Seluruh file di dalamnya akan ikut terhapus permanen.');" style="background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; text-decoration: none; padding: 8px 15px; border-radius: 6px; font-size: 13px; font-weight: bold; display: inline-block; text-align: center;">🗑️ Hapus</a>
+                            <a data-post-action="1" href="<?= BASE_URL ?>/delete-report-pegawai?id=<?= $draft->id_report ?>" onclick="return confirm('Yakin ingin membuang draft ini? Seluruh file di dalamnya akan ikut terhapus permanen.');" style="background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; text-decoration: none; padding: 8px 15px; border-radius: 6px; font-size: 13px; font-weight: bold; display: inline-block; text-align: center;">🗑️ Hapus</a>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -724,5 +724,19 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
             window.addEventListener('DOMContentLoaded', () => updateDarkModeButton(true));
         }
     </script>
+<script>
+document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-post-action]');
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = link.href;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = '_csrf';
+    token.value = <?= json_encode(csrf_token()) ?>;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+});
+</script>
 </body>
 </html>

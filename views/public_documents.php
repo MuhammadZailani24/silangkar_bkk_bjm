@@ -2,6 +2,7 @@
 // File: views/public_documents.php
 require_once __DIR__ . '/../src/Models/AdminDocument.php';
 $jenis = isset($_GET['jenis']) ? trim($_GET['jenis']) : 'SOP';
+if (!in_array($jenis, ['SOP','Format Surat Tugas'], true)) { http_response_code(403); exit; }
 $documents = AdminDocument::getByJenis($pdo, $jenis);
 ?>
 <!DOCTYPE html>
@@ -117,8 +118,8 @@ $documents = AdminDocument::getByJenis($pdo, $jenis);
                         <td><?= $doc->waktu_upload ?></td>
                         <td>
                             <div class="action-cell">
-                                <a href="<?= BASE_URL ?>/uploads/admin_docs/<?= htmlspecialchars($doc->nama_file_sistem) ?>" target="_blank" class="btn-view">Lihat</a>
-                                <a href="<?= BASE_URL ?>/admin-download-document?file=<?= urlencode($doc->nama_file_sistem) ?>&name=<?= urlencode($doc->nama_file_asli) ?>" class="btn-download">Download</a>
+                                <a href="<?= BASE_URL ?>/admin-download-document?id=<?= (int)$doc->id_doc ?>&amp;inline=1" target="_blank" class="btn-view">Lihat</a>
+                                <a href="<?= BASE_URL ?>/admin-download-document?id=<?= (int)$doc->id_doc ?>" class="btn-download">Download</a>
                             </div>
                         </td>
                     </tr>

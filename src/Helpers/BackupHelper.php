@@ -28,8 +28,8 @@ class BackupHelper {
                     if (!isset($row[$i])) {
                         $sql .= "NULL";
                     } else {
-                        $escaped = addslashes($row[$i]);
-                        $sql .= "'" . $escaped . "'";
+                        $escaped = $pdo->quote((string)$row[$i]);
+                        $sql .= $escaped;
                     }
                     if ($i < ($numFields - 1)) {
                         $sql .= ",";
@@ -49,7 +49,7 @@ class BackupHelper {
             mkdir($backupDir, 0777, true);
         }
 
-        $filename = 'silangkar_backup_' . date('Y-m-d_H-i-s') . '.zip';
+        $filename = 'silangkar_backup_' . date('Y-m-d_H-i-s') . '_' . bin2hex(random_bytes(4)) . '.zip';
         $filePath = $backupDir . $filename;
 
         $zip = new ZipArchive();
@@ -57,6 +57,7 @@ class BackupHelper {
             // 1. Masukkan data database SQL ke dalam zip
             $sqlContent = self::exportDatabase($pdo);
             $zip->addFromString('database_backup.sql', $sqlContent);
+            $manifest = [];
 
             // 2. Masukkan file laporan pegawai secara terstruktur: Kategori -> Sub Kategori -> Nama Kapal -> Jenis Syarat
             $stmtReports = $pdo->query("
@@ -71,31 +72,32 @@ class BackupHelper {
                 $jenisSyarat = self::sanitizeFolder($row['jenis_syarat'] ?? 'Dokumen');
                 
                 $fileNameSistem = $row['nama_file_sistem'];
-                $fileNameAsli = $row['nama_file_asli'];
+                $fileNameAsli = self::sanitizeFolder(basename(str_replace('\\', '/', $row['nama_file_asli'])));
                 
                 $physicalPath = __DIR__ . '/../../public/uploads/reports/' . $fileNameSistem;
                 if (file_exists($physicalPath)) {
-                    $zipPath = "Laporan_Pemeriksaan/{$kategori}/{$subKategori}/{$namaKapal}/{$jenisSyarat}/{$fileNameAsli}";
+                    $zipPath = "Laporan_Pemeriksaan/{$kategori}/{$subKategori}/{$namaKapal}_ID{$row['id_report']}/{$jenisSyarat}/{$fileNameAsli}";
                     
                     // Antisipasi jika ada nama file asli yang sama persis di folder yang sama
                     $counter = 1;
                     while ($zip->locateName($zipPath) !== false) {
                         $info = pathinfo($fileNameAsli);
                         $newName = $info['filename'] . '_' . $counter . '.' . ($info['extension'] ?? '');
-                        $zipPath = "Laporan_Pemeriksaan/{$kategori}/{$subKategori}/{$namaKapal}/{$jenisSyarat}/{$newName}";
+                        $zipPath = "Laporan_Pemeriksaan/{$kategori}/{$subKategori}/{$namaKapal}_ID{$row['id_report']}/{$jenisSyarat}/{$newName}";
                         $counter++;
                     }
 
                     $zip->addFile($physicalPath, $zipPath);
+                    $manifest[] = ['archive_path' => $zipPath, 'restore_path' => "public/uploads/" . (isset($row['id_report']) ? "reports/" : "admin_docs/") . basename($fileNameSistem)];
                 }
             }
 
             // 3. Masukkan dokumen admin secara terstruktur: Dokumen_Admin -> Jenis Dokumen
             $stmtAdminDocs = $pdo->query("SELECT * FROM admin_documents");
             while ($row = $stmtAdminDocs->fetch(PDO::FETCH_ASSOC)) {
-                $jenisDoc = self::sanitizeFolder($row['jenis'] ?? 'Lainnya');
+                $jenisDoc = self::sanitizeFolder($row['jenis_doc'] ?? 'Lainnya');
                 $fileNameSistem = $row['nama_file_sistem'] ?? '';
-                $fileNameAsli = $row['nama_file_asli'] ?? $fileNameSistem;
+                $fileNameAsli = self::sanitizeFolder(basename(str_replace('\\', '/', $row['nama_file_asli'] ?? $fileNameSistem)));
 
                 $physicalPath = __DIR__ . '/../../public/uploads/admin_docs/' . $fileNameSistem;
                 if (file_exists($physicalPath)) {
@@ -110,10 +112,12 @@ class BackupHelper {
                     }
 
                     $zip->addFile($physicalPath, $zipPath);
+                    $manifest[] = ['archive_path' => $zipPath, 'restore_path' => "public/uploads/" . (isset($row['id_report']) ? "reports/" : "admin_docs/") . basename($fileNameSistem)];
                 }
             }
 
-            $zip->close();
+            $zip->addFromString('restore_manifest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+            if (!$zip->close()) return false;
             return $filePath;
         }
         return false;
@@ -122,7 +126,7 @@ class BackupHelper {
     // Helper untuk membersihkan karakter yang tidak valid pada nama folder di file ZIP
     private static function sanitizeFolder($string) {
         $string = preg_replace('/[\\/:*?"<>|]/', '_', $string);
-        return trim($string);
+        return trim($string, ' .') ?: 'Tanpa_Nama';
     }
 
     // PROSES BACKUP OTOMATIS (Dijalankan setiap hari Sabtu)

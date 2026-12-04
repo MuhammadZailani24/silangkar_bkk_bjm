@@ -22,31 +22,8 @@ $tanggal = $_GET['tanggal'] ?? null;
 $pegawai = $_GET['pegawai'] ?? null;
 
 $current_user_id = $_SESSION['id_user'] ?? 0;
-$current_user_name = trim((string)($_SESSION['nama_lengkap'] ?? ''));
-
-$isReportEditableByUser = function($row) use ($current_user_id, $current_user_name) {
-    if (!is_object($row)) return false;
-    if ((int)($row->id_user ?? 0) === (int)$current_user_id) return true;
-
-    $pembantuRaw = trim((string)($row->petugas_pembantu ?? ''));
-    if ($current_user_name !== '' && $pembantuRaw !== '') {
-        foreach (explode(',', $pembantuRaw) as $p) {
-            if (strcasecmp(trim($p), $current_user_name) === 0) {
-                return true;
-            }
-        }
-    }
-
-    $daftarRaw = trim((string)($row->daftar_petugas ?? ''));
-    if ($current_user_name !== '' && $daftarRaw !== '') {
-        foreach (explode(',', $daftarRaw) as $p) {
-            if (strcasecmp(trim($p), $current_user_name) === 0) {
-                return true;
-            }
-        }
-    }
-
-    return false;
+$isReportEditableByUser = function($row) use ($pdo) {
+    return Report::canEdit($pdo, $row);
 };
 
 $groupedData = [];
@@ -80,7 +57,7 @@ if (!empty($reports)) {
         $m = date('m', $timestamp);
         $m_name = $bulanIndo[$m];
         $d = date('d-m-Y', $timestamp);
-        $p_name = $row->nama_lengkap;
+        $p_name = Report::archiveOwnerName($row);
         
         if (!$subKategori) {
             $groupedData[$sub] = true;
@@ -95,7 +72,7 @@ if (!empty($reports)) {
         } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && !$pegawai) {
             $groupedData[$p_name] = true;
         } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && $pegawai == $p_name) {
-            $groupedData[] = $row;
+            $groupedData[(int)$row->id_report] = $row;
         }
     }
 
@@ -804,7 +781,7 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
             <div id="realtime-clock" class="clock-box">Memuat Waktu...</div>
             <div class="footer-btns">
                 <a href="<?= BASE_URL ?>/profile" class="btn-action btn-profile">Atur Profil</a>
-                <a href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
+                <a data-post-action="1" href="<?= BASE_URL ?>/logout" class="btn-action btn-logout">Logout</a>
             </div>
         </div>
     </div>
@@ -1104,6 +1081,12 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
     </div>
 
     <script>
+        function escapeSearchHtml(value) {
+            const node = document.createElement('span');
+            node.textContent = String(value ?? '');
+            return node.innerHTML;
+        }
+
         function toggleSidebar() {
             const sidebar = document.getElementById('sidebar');
             const overlay = document.getElementById('sidebar-overlay');
@@ -1273,14 +1256,14 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
                                     const title = document.createElement('div');
                                     title.className = 'search-item-title';
                                     let badgeHtml = item.is_mine ? '<span class="search-badge-mine" style="margin-left: 8px;">Milik Anda</span>' : '';
-                                    title.innerHTML = `🚢 ${item.nama_kapal || '(Tanpa Nama Kapal)'} ${badgeHtml}`;
+                                    title.innerHTML = `🚢 ${escapeSearchHtml(item.nama_kapal || '(Tanpa Nama Kapal)')} ${badgeHtml}`;
                                     
                                     const meta = document.createElement('div');
                                     meta.className = 'search-item-meta';
                                     const petugasText = item.daftar_petugas || item.nama_lengkap || '-';
-                                    meta.innerHTML = `<span>👤 ${petugasText}</span> 
-                                                      <span>📅 Periksa: ${item.tanggal_pemeriksaan || '-'}</span> 
-                                                      <span>📁 Waktu: ${item.waktu_upload}</span>`;
+                                    meta.innerHTML = `<span>👤 ${escapeSearchHtml(petugasText)}</span>
+                                                      <span>📅 Periksa: ${escapeSearchHtml(item.tanggal_pemeriksaan || '-')}</span>
+                                                      <span>📁 Waktu: ${escapeSearchHtml(item.waktu_upload)}</span>`;
                                     
                                     a.appendChild(title);
                                     a.appendChild(meta);
@@ -1307,5 +1290,19 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
             });
         }
     </script>
+<script>
+document.addEventListener('click', function(event) {
+    const link = event.target.closest('a[data-post-action]');
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = link.href;
+    const token = document.createElement('input');
+    token.type = 'hidden'; token.name = '_csrf';
+    token.value = <?= json_encode(csrf_token()) ?>;
+    form.appendChild(token); document.body.appendChild(form); form.submit();
+});
+</script>
 </body>
 </html>

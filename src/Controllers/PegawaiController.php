@@ -2,6 +2,7 @@
 // File: src/Controllers/PegawaiController.php
 require_once __DIR__ . '/../Models/Report.php';
 require_once __DIR__ . '/../Models/AdminDocument.php';
+require_once __DIR__ . '/../Helpers/UploadHelper.php';
 
 class PegawaiController {
 
@@ -29,8 +30,8 @@ class PegawaiController {
         // GENDEC & OMKABA tidak punya sub kategori, nilainya harus selalu 'Tidak Ada'.
         // Kategori lain yang nilainya tidak valid dinormalkan menjadi 'Dalam Kota'.
         try {
-            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Tidak Ada' WHERE kategori_laporan IN ('GENDEC', 'OMKABA') AND sub_kategori <> 'Tidak Ada'");
-            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE kategori_laporan NOT IN ('GENDEC', 'OMKABA') AND sub_kategori NOT IN ('Dalam Kota', 'Luar Kota')");
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Tidak Ada' WHERE kategori_laporan IN ('GENDEC', 'OMKABA') AND (sub_kategori IS NULL OR sub_kategori <> 'Tidak Ada')");
+            $pdo->exec("UPDATE reports_master SET sub_kategori = 'Dalam Kota' WHERE kategori_laporan NOT IN ('GENDEC', 'OMKABA') AND (sub_kategori IS NULL OR sub_kategori NOT IN ('Dalam Kota', 'Luar Kota'))");
         } catch (Exception $e) {}
 
         $kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : null;
@@ -44,12 +45,12 @@ class PegawaiController {
                 SELECT rm.*, u.nama_lengkap, wk.nama_wilayah 
                 FROM reports_master rm 
                 JOIN users u ON rm.id_user = u.id_user 
-                LEFT JOIN wilayah_kerja wk ON u.id_wilayah = wk.id_wilayah
+                LEFT JOIN wilayah_kerja wk ON COALESCE(rm.id_wilayah, u.id_wilayah) = wk.id_wilayah
                 WHERE rm.kategori_laporan = ? AND rm.status = 'selesai' 
                 ORDER BY rm.tanggal_pemeriksaan DESC, rm.waktu_upload DESC
             ");
             $stmt->execute([$kategori]);
-            $reports = $stmt->fetchAll(PDO::FETCH_OBJ);
+            $reports = Report::attachContributorsInfo($pdo, $stmt->fetchAll(PDO::FETCH_OBJ));
         }
 
         require_once __DIR__ . '/../../views/dashboard/pegawai_history.php';
@@ -113,26 +114,27 @@ class PegawaiController {
         }
 
         try {
+            Report::ensureContributorsColumn($pdo);
             $searchParam = "%{$keyword}%";
 
             $subSql = $isGendec ? "" : " AND rm.sub_kategori = ? ";
-            $stmt = $pdo->prepare("SELECT rm.id_report, rm.nama_kapal, rm.tanggal_pemeriksaan, rm.waktu_upload, u.nama_lengkap, u.id_user 
+            $stmt = $pdo->prepare("SELECT rm.id_report, rm.nama_kapal, rm.tanggal_pemeriksaan, rm.waktu_upload, rm.petugas_pembantu, rm.id_wilayah, rm.status, u.nama_lengkap, u.id_user
                                    FROM reports_master rm 
                                    JOIN users u ON rm.id_user = u.id_user 
                                    WHERE rm.kategori_laporan = ? " . $subSql . " AND rm.status = 'selesai' 
-                                   AND (rm.nama_kapal LIKE ? OR u.nama_lengkap LIKE ? OR rm.tanggal_pemeriksaan LIKE ? OR rm.waktu_upload LIKE ?)
+                                   AND (rm.nama_kapal LIKE ? OR u.nama_lengkap LIKE ? OR rm.tanggal_pemeriksaan LIKE ? OR rm.waktu_upload LIKE ? OR rm.petugas_pembantu LIKE ?)
                                    ORDER BY rm.tanggal_pemeriksaan DESC, rm.waktu_upload DESC 
                                    LIMIT 30"); 
 
             $params = [$kategori];
             if (!$isGendec) { $params[] = $sub; }
-            array_push($params, $searchParam, $searchParam, $searchParam, $searchParam);
+            array_push($params, $searchParam, $searchParam, $searchParam, $searchParam, $searchParam);
             $stmt->execute($params);
-            $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $results = Report::attachContributorsInfo($pdo, $stmt->fetchAll(PDO::FETCH_ASSOC));
 
             $current_user_id = $_SESSION['id_user'] ?? 0;
             foreach ($results as &$row) {
-                $row['is_mine'] = ($row['id_user'] == $current_user_id);
+                $row['is_mine'] = Report::canEdit($pdo, (object)$row);
             }
             unset($row);
 
@@ -142,7 +144,7 @@ class PegawaiController {
             $jsonOut([
                 'error'  => 'Query pencarian di database gagal dijalankan.',
                 'code'   => 'DB_ERROR',
-                'detail' => $e->getMessage()
+                'detail' => 'Hubungi administrator jika masalah berlanjut.'
             ], 500);
         }
     }
@@ -178,91 +180,16 @@ class PegawaiController {
             $doc = $stmt->fetch(PDO::FETCH_OBJ);
         }
 
-        if (!$doc || ($doc->jenis_dokumen ?? '') !== 'Jadwal Pos Pelayanan') {
+        if (!$doc || ($doc->jenis_doc ?? '') !== 'Jadwal Pos Pelayanan') {
             header("Location: " . BASE_URL . "/pegawai-jadwal");
             exit;
         }
 
-        $filePath = __DIR__ . '/../../public/uploads/admin_docs/' . $doc->nama_file_sistem;
-        if (!file_exists($filePath)) {
-            header("Location: " . BASE_URL . "/pegawai-jadwal");
-            exit;
-        }
-
-        $downloadName = $doc->nama_file_asli ?: 'Jadwal_Pos_Pelayanan.pdf';
-        $ext = strtolower(pathinfo($downloadName, PATHINFO_EXTENSION));
-        $mimeTypes = [
-            'pdf'  => 'application/pdf',
-            'doc'  => 'application/msword',
-            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'xls'  => 'application/vnd.ms-excel',
-            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'png'  => 'image/png',
-            'jpg'  => 'image/jpeg',
-            'jpeg' => 'image/jpeg',
-        ];
-        $contentType = $mimeTypes[$ext] ?? 'application/octet-stream';
-
-        while (ob_get_level() > 0) {
-            ob_end_clean();
-        }
-
-        header('Content-Description: File Transfer');
-        header('Content-Type: ' . $contentType);
-        header('Content-Disposition: attachment; filename="' . basename($downloadName) . '"');
-        header('Expires: 0');
-        header('Cache-Control: must-revalidate');
-        header('Pragma: public');
-        header('Content-Length: ' . filesize($filePath));
-        readfile($filePath);
-        exit;
+        UploadHelper::serve(__DIR__ . '/../../public/uploads/admin_docs/', $doc->nama_file_sistem, $doc->nama_file_asli);
     }
 
     public static function kirimNotifikasiUploadTelegram($pdo, $id_report) {
-        $token_bot = "8765140180:AAHqWYwxxl9CU7aE1bmprBhwxK0U0mOe_5g";
-        $admin_chat_id = "7279608699"; 
-
-        $stmt = $pdo->prepare("
-            SELECT rm.*, u.nama_lengkap, w.nama_wilayah 
-            FROM reports_master rm 
-            JOIN users u ON rm.id_user = u.id_user 
-            LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah 
-            WHERE rm.id_report = ?
-        ");
-        $stmt->execute([$id_report]);
-        $data = $stmt->fetch(PDO::FETCH_OBJ);
-
-        if ($data) {
-            $nama_pegawai = $data->nama_lengkap;
-            $kategori     = $data->kategori_laporan;
-            $sub_kategori = $data->sub_kategori ?: '-';
-            $wilayah      = $data->nama_wilayah ?: 'Kantor Induk';
-            $nama_kapal   = !empty($data->nama_kapal) ? "\n圓 *Kapal:* " . $data->nama_kapal : "";
-
-            $pesan = "粕 *LAPORAN PEMERIKSAAN BARU!* 粕\n\n" .
-                     "側 *Pegawai:* " . $nama_pegawai . "\n" .
-                     "唐 *Kategori:* " . $kategori . "\n" .
-                     "桃 *Jenis/Sub:* " . $sub_kategori . "\n" .
-                     "召 *Wilayah Kerja:* " . $wilayah . 
-                     $nama_kapal . "\n\n" .
-                     "_Silakan buka dashboard admin SILANGKAR untuk memeriksa berkas._";
-
-            $url = "https://api.telegram.org/bot" . $token_bot . "/sendMessage";
-            $postData = [
-                'chat_id'    => $admin_chat_id,
-                'text'       => $pesan,
-                'parse_mode' => 'Markdown'
-            ];
-
-            $ch = curl_init($url);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $postData);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-            curl_exec($ch);
-            curl_close($ch);
-        }
+        return Report::kirimNotifikasiTelegram($pdo, $id_report);
     }
 }
 ?>

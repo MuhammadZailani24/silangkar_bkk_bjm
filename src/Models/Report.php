@@ -22,13 +22,197 @@ class Report {
                     detail_aktivitas TEXT NOT NULL,
                     waktu_aktivitas DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     INDEX idx_waktu (waktu_aktivitas),
-                    INDEX idx_aksi (aksi)
+                    INDEX idx_aksi (aksi),
+                    INDEX idx_report (id_report)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
             $checked = true;
         } catch (Throwable $e) {
             // Abaikan jika hak akses DDL terbatas
         }
+    }
+
+    /**
+     * AUTO-PATCH: Memastikan kolom `petugas_pembantu` tersedia di tabel `reports_master`
+     */
+    public static function ensureContributorsColumn($pdo) {
+        static $checked = false;
+        if ($checked) return;
+        try {
+            $stmt = $pdo->query("SHOW COLUMNS FROM reports_master LIKE 'petugas_pembantu'");
+            if ($stmt && $stmt->rowCount() === 0) {
+                $pdo->exec("ALTER TABLE reports_master ADD COLUMN petugas_pembantu TEXT NULL AFTER id_user");
+            }
+            $checked = true;
+        } catch (Throwable $e) {
+            // Tetap lanjut jika sudah ada atau hak DDL terbatas
+        }
+    }
+
+    /**
+     * Mencatat petugas pembuat maupun petugas ke-2, ke-3, dst. yang membantu draft/laporan
+     */
+    public static function recordContributor($pdo, $id_report, $id_user, $peran = 'pembantu') {
+        if (empty($id_report) || empty($id_user)) return;
+        try {
+            self::ensureContributorsColumn($pdo);
+
+            $stmtRep = $pdo->prepare("SELECT id_user, petugas_pembantu FROM reports_master WHERE id_report = ?");
+            $stmtRep->execute([$id_report]);
+            $rep = $stmtRep->fetch(PDO::FETCH_OBJ);
+            if (!$rep) return;
+
+            if ((int)$rep->id_user === (int)$id_user) {
+                return;
+            }
+
+            $stmtUser = $pdo->prepare("SELECT nama_lengkap, role FROM users WHERE id_user = ?");
+            $stmtUser->execute([$id_user]);
+            $u = $stmtUser->fetch(PDO::FETCH_OBJ);
+            if (!$u || empty(trim((string)$u->nama_lengkap))) return;
+
+            $namaBaru = trim((string)$u->nama_lengkap);
+
+            $daftarLama = [];
+            if (!empty($rep->petugas_pembantu)) {
+                foreach (explode(',', (string)$rep->petugas_pembantu) as $item) {
+                    $item = trim($item);
+                    if ($item !== '') {
+                        $daftarLama[] = $item;
+                    }
+                }
+            }
+
+            $sudahAda = false;
+            foreach ($daftarLama as $existing) {
+                if (mb_strtolower($existing, 'UTF-8') === mb_strtolower($namaBaru, 'UTF-8')) {
+                    $sudahAda = true;
+                    break;
+                }
+            }
+
+            if (!$sudahAda) {
+                $daftarLama[] = $namaBaru;
+                $gabung = implode(', ', $daftarLama);
+                $pdo->prepare("UPDATE reports_master SET petugas_pembantu = ? WHERE id_report = ?")
+                    ->execute([$gabung, $id_report]);
+            }
+        } catch (Throwable $e) {
+            error_log('[SILANGKAR] Gagal mencatat petugas pembantu: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Melampirkan properti nama_pembuat_awal, daftar_petugas, petugas_pembantu, dan jumlah_petugas
+     * Mendukung object maupun associative array, serta membaca fallback dari user_activity_logs.
+     */
+    public static function attachContributorsInfo($pdo, $rows) {
+        if (empty($rows)) return $rows;
+
+        $isSingle = is_object($rows) || (is_array($rows) && isset($rows['id_report']));
+        $list = $isSingle ? [$rows] : $rows;
+
+        // Kumpulkan semua id_report untuk mengambil kontributor dari log aktivitas (jika ada)
+        $reportIds = [];
+        foreach ($list as $item) {
+            $idRep = is_object($item) ? ($item->id_report ?? null) : ($item['id_report'] ?? null);
+            if (!empty($idRep)) {
+                $reportIds[] = (int)$idRep;
+            }
+        }
+        $reportIds = array_values(array_unique($reportIds));
+
+        $logContributorsMap = [];
+        if (!empty($reportIds)) {
+            try {
+                $placeholders = implode(',', array_fill(0, count($reportIds), '?'));
+                $stmtLogs = $pdo->prepare("
+                    SELECT l.id_report, COALESCE(NULLIF(TRIM(u.nama_lengkap), ''), TRIM(l.nama_user)) AS nama_kontributor
+                    FROM user_activity_logs l
+                    LEFT JOIN users u ON l.id_user = u.id_user
+                    WHERE l.id_report IN ($placeholders)
+                      AND (u.role IS NULL OR LOWER(u.role) = 'pegawai')
+                    ORDER BY l.id_log ASC
+                ");
+                $stmtLogs->execute($reportIds);
+                while ($logRow = $stmtLogs->fetch(PDO::FETCH_OBJ)) {
+                    $rid = (int)$logRow->id_report;
+                    $nama = trim((string)($logRow->nama_kontributor ?? ''));
+                    if ($nama !== '' && $nama !== '-' && $nama !== 'Pengguna Sistem') {
+                        $logContributorsMap[$rid][] = $nama;
+                    }
+                }
+            } catch (Throwable $e) {
+                // Abaikan jika tabel log belum tersedia
+            }
+        }
+
+        foreach ($list as &$item) {
+            $isObj = is_object($item);
+            if (!$isObj && !is_array($item)) continue;
+
+            $idRep       = (int)($isObj ? ($item->id_report ?? 0) : ($item['id_report'] ?? 0));
+            $pembuatAwal = trim((string)($isObj
+                ? ($item->nama_pembuat ?? ($item->nama_lengkap ?? '-'))
+                : ($item['nama_pembuat'] ?? ($item['nama_lengkap'] ?? '-'))));
+            $pembantuRaw = trim((string)($isObj
+                ? ($item->petugas_pembantu ?? '')
+                : ($item['petugas_pembantu'] ?? '')));
+
+            $semua = [];
+            $seenLower = [];
+
+            if ($pembuatAwal !== '' && $pembuatAwal !== '-') {
+                $semua[] = $pembuatAwal;
+                $seenLower[] = mb_strtolower($pembuatAwal, 'UTF-8');
+            }
+
+            $pembantuList = [];
+
+            // 1. Dari kolom petugas_pembantu
+            if ($pembantuRaw !== '') {
+                foreach (explode(',', $pembantuRaw) as $p) {
+                    $p = trim($p);
+                    $pLower = mb_strtolower($p, 'UTF-8');
+                    if ($p !== '' && $p !== '-' && !in_array($pLower, $seenLower, true)) {
+                        $semua[] = $p;
+                        $seenLower[] = $pLower;
+                        $pembantuList[] = $p;
+                    }
+                }
+            }
+
+            // 2. Dari log aktivitas laporan (menangkap pegawai ke-2 yang ikut mengedit/mengunggah berkas)
+            if ($idRep > 0 && !empty($logContributorsMap[$idRep])) {
+                foreach ($logContributorsMap[$idRep] as $pLog) {
+                    $pLower = mb_strtolower($pLog, 'UTF-8');
+                    if (!in_array($pLower, $seenLower, true)) {
+                        $semua[] = $pLog;
+                        $seenLower[] = $pLower;
+                        $pembantuList[] = $pLog;
+                    }
+                }
+            }
+
+            $pembantuStr = implode(', ', $pembantuList);
+            $daftarStr   = !empty($semua) ? implode(', ', $semua) : $pembuatAwal;
+            $jumlah      = count($semua);
+
+            if ($isObj) {
+                $item->nama_pembuat_awal = $pembuatAwal;
+                $item->petugas_pembantu  = $pembantuStr;
+                $item->daftar_petugas    = $daftarStr;
+                $item->jumlah_petugas    = $jumlah;
+            } else {
+                $item['nama_pembuat_awal'] = $pembuatAwal;
+                $item['petugas_pembantu']  = $pembantuStr;
+                $item['daftar_petugas']    = $daftarStr;
+                $item['jumlah_petugas']    = $jumlah;
+            }
+        }
+        unset($item);
+
+        return $isSingle ? $list[0] : $list;
     }
 
     /**
@@ -86,6 +270,7 @@ class Report {
     }
 
     public static function createMaster($pdo, $id_user, $id_wilayah, $kategori, $sub_kategori, $nama_kapal, $tanggal, $status = 'selesai') {
+        self::ensureContributorsColumn($pdo);
         $stmt = $pdo->prepare("INSERT INTO reports_master (id_user, id_wilayah, kategori_laporan, sub_kategori, nama_kapal, tanggal_pemeriksaan, status, waktu_upload) VALUES (?, ?, ?, ?, ?, ?, ?, NOW())");
         $stmt->execute([$id_user, $id_wilayah, $kategori, $sub_kategori, $nama_kapal, $tanggal, $status]);
         $id_report = $pdo->lastInsertId();
@@ -102,13 +287,27 @@ class Report {
     }
 
     public static function updateMaster($pdo, $id_report, $id_user, $nama_kapal, $tanggal, $status) {
-        $stmtInfo = $pdo->prepare("SELECT kategori_laporan, sub_kategori FROM reports_master WHERE id_report = ?");
+        self::ensureContributorsColumn($pdo);
+
+        $stmtInfo = $pdo->prepare("
+            SELECT rm.id_user, rm.kategori_laporan, rm.sub_kategori, u.role 
+            FROM reports_master rm 
+            LEFT JOIN users u ON rm.id_user = u.id_user 
+            WHERE rm.id_report = ?
+        ");
         $stmtInfo->execute([$id_report]);
         $info = $stmtInfo->fetch(PDO::FETCH_OBJ);
         $kategori = $info ? $info->kategori_laporan : '-';
 
-        $stmt = $pdo->prepare("UPDATE reports_master SET id_user = ?, nama_kapal = ?, tanggal_pemeriksaan = ?, status = ?, waktu_upload = NOW() WHERE id_report = ?");
-        $result = $stmt->execute([$id_user, $nama_kapal, $tanggal, $status, $id_report]);
+        $creatorRole = strtolower((string)($info->role ?? ''));
+        if ($creatorRole === 'admin') {
+            $stmt = $pdo->prepare("UPDATE reports_master SET id_user = ?, nama_kapal = ?, tanggal_pemeriksaan = ?, status = ?, waktu_upload = NOW() WHERE id_report = ?");
+            $result = $stmt->execute([$id_user, $nama_kapal, $tanggal, $status, $id_report]);
+        } else {
+            self::recordContributor($pdo, $id_report, $id_user, 'pembantu');
+            $stmt = $pdo->prepare("UPDATE reports_master SET nama_kapal = ?, tanggal_pemeriksaan = ?, status = ?, waktu_upload = NOW() WHERE id_report = ?");
+            $result = $stmt->execute([$nama_kapal, $tanggal, $status, $id_report]);
+        }
 
         if ($result) {
             if ($status === 'selesai') {
@@ -122,20 +321,24 @@ class Report {
     }
 
     public static function getDraftsByWilayah($pdo, $id_wilayah) {
+        self::ensureContributorsColumn($pdo);
         $stmt = $pdo->prepare("SELECT rm.*, u.nama_lengkap AS nama_pembuat, u.role 
                                FROM reports_master rm 
                                JOIN users u ON rm.id_user = u.id_user 
                                WHERE rm.id_wilayah = ? AND rm.status = 'draft' 
                                ORDER BY rm.waktu_upload DESC");
         $stmt->execute([$id_wilayah]);
-        return $stmt->fetchAll();
+        return self::attachContributorsInfo($pdo, $stmt->fetchAll());
     }
 
     public static function addFile($pdo, $id_report, $jenis_syarat, $nama_asli, $nama_sistem, $ukuran) {
         $stmt = $pdo->prepare("INSERT INTO report_files (id_report, jenis_syarat, nama_file_asli, nama_file_sistem, ukuran_file) VALUES (?, ?, ?, ?, ?)");
         $ok = $stmt->execute([$id_report, $jenis_syarat, $nama_asli, $nama_sistem, $ukuran]);
 
-        // Jika file ditambahkan ke laporan yang sudah dibuat sebelumnya (bukan saat createMaster awal)
+        if ($ok && !empty($_SESSION['id_user'])) {
+            self::recordContributor($pdo, $id_report, $_SESSION['id_user'], 'pembantu');
+        }
+
         if ($ok) {
             try {
                 $stmtRep = $pdo->prepare("SELECT id_user, kategori_laporan, nama_kapal, TIMESTAMPDIFF(SECOND, waktu_upload, NOW()) AS selisih_detik FROM reports_master WHERE id_report = ?");
@@ -152,24 +355,26 @@ class Report {
     }
 
     public static function getByWilayah($pdo, $id_wilayah) {
-        $stmt = $pdo->prepare("SELECT rm.*, u.nama_lengkap, w.nama_wilayah 
+        self::ensureContributorsColumn($pdo);
+        $stmt = $pdo->prepare("SELECT rm.*, u.nama_lengkap, u.nama_lengkap AS nama_pembuat, w.nama_wilayah 
                                FROM reports_master rm 
                                JOIN users u ON rm.id_user = u.id_user 
-                               LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah 
+                               LEFT JOIN wilayah_kerja w ON COALESCE(rm.id_wilayah, u.id_wilayah) = w.id_wilayah 
                                WHERE u.id_wilayah = ? AND rm.status = 'selesai'
                                ORDER BY rm.waktu_upload DESC");
         $stmt->execute([$id_wilayah]);
-        return $stmt->fetchAll();
+        return self::attachContributorsInfo($pdo, $stmt->fetchAll());
     }
 
     public static function getById($pdo, $id_report) {
-        $stmt = $pdo->prepare("SELECT rm.*, u.nama_lengkap, w.nama_wilayah 
+        self::ensureContributorsColumn($pdo);
+        $stmt = $pdo->prepare("SELECT rm.*, u.nama_lengkap, u.nama_lengkap AS nama_pembuat, w.nama_wilayah 
                                FROM reports_master rm 
                                JOIN users u ON rm.id_user = u.id_user 
-                               LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah 
+                               LEFT JOIN wilayah_kerja w ON COALESCE(rm.id_wilayah, u.id_wilayah) = w.id_wilayah 
                                WHERE rm.id_report = ?");
         $stmt->execute([$id_report]);
-        return $stmt->fetch();
+        return self::attachContributorsInfo($pdo, $stmt->fetch());
     }
 
     public static function getFilesByReportId($pdo, $id_report) {
@@ -178,23 +383,14 @@ class Report {
         return $stmt->fetchAll();
     }
 
-    // Validasi ketat: Draft pegawai hanya bisa dihapus oleh pembuatnya sendiri ($id_user)
     public static function deleteDraftByOwner($pdo, $id_report, $id_user) {
         $stmt = $pdo->prepare("SELECT rm.*, u.role FROM reports_master rm JOIN users u ON rm.id_user = u.id_user WHERE rm.id_report = ? AND rm.status = 'draft'");
         $stmt->execute([$id_report]);
         $report = $stmt->fetch();
 
         if (!$report) return false;
-
-        // Jika draft dibuat oleh admin, pegawai tidak boleh menghapusnya
-        if (strtolower($report->role) === 'admin') {
-            return false;
-        }
-
-        // Jika draft dibuat oleh pegawai, pastikan id_user yang menghapus sama dengan id_user pembuat
-        if ($report->id_user != $id_user) {
-            return false;
-        }
+        if (strtolower($report->role) === 'admin') return false;
+        if ($report->id_user != $id_user) return false;
 
         $kategori = $report->kategori_laporan ?? '-';
         $nama_kapal = $report->nama_kapal ?? '';
@@ -279,8 +475,8 @@ class Report {
     }
 
     public static function addSingleFileToReport($pdo, $id_report, $syarat, $nama_asli, $nama_sistem, $ukuran, $id_user) {
-        $stmt = $pdo->prepare("SELECT id_user, kategori_laporan, nama_kapal FROM reports_master WHERE id_report = ? AND id_user = ?");
-        $stmt->execute([$id_report, $id_user]);
+        $stmt = $pdo->prepare("SELECT id_user, kategori_laporan, nama_kapal FROM reports_master WHERE id_report = ?");
+        $stmt->execute([$id_report]);
         $rep = $stmt->fetch(PDO::FETCH_OBJ);
 
         if($rep) {
@@ -288,6 +484,7 @@ class Report {
             $ok = $stmtIns->execute([$id_report, $syarat, $nama_asli, $nama_sistem, $ukuran]);
 
             if ($ok) {
+                self::recordContributor($pdo, $id_report, $id_user, 'pembantu');
                 self::logActivity($pdo, $id_user, 'GANTI_FILE', $rep->kategori_laporan ?? '-', $rep->nama_kapal ?? '', "Mengganti / menambah file [$syarat]: $nama_asli", $id_report);
             }
 
@@ -297,31 +494,24 @@ class Report {
     }
 
     public static function getAll($pdo) {
-        $stmt = $pdo->query("SELECT rm.*, u.nama_lengkap, w.nama_wilayah 
+        self::ensureContributorsColumn($pdo);
+        $stmt = $pdo->query("SELECT rm.*, u.nama_lengkap, u.nama_lengkap AS nama_pembuat, w.nama_wilayah 
                                FROM reports_master rm 
                                JOIN users u ON rm.id_user = u.id_user 
-                               LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah 
+                               LEFT JOIN wilayah_kerja w ON COALESCE(rm.id_wilayah, u.id_wilayah) = w.id_wilayah 
                                WHERE rm.status = 'selesai'
                                ORDER BY rm.waktu_upload DESC");
-        return $stmt->fetchAll();
+        return self::attachContributorsInfo($pdo, $stmt->fetchAll());
     }
 
     private static function kirimNotifikasiTelegram($pdo, $id_report) {
         $token_bot = "8765140180:AAHqWYwxxl9CU7aE1bmprBhwxK0U0mOe_5g";
         $admin_chat_id = "7279608699"; 
 
-        $stmt = $pdo->prepare("
-            SELECT rm.*, u.nama_lengkap, w.nama_wilayah 
-            FROM reports_master rm 
-            JOIN users u ON rm.id_user = u.id_user 
-            LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah 
-            WHERE rm.id_report = ?
-        ");
-        $stmt->execute([$id_report]);
-        $data = $stmt->fetch(PDO::FETCH_OBJ);
+        $data = self::getById($pdo, $id_report);
 
         if ($data) {
-            $nama_pegawai = $data->nama_lengkap;
+            $nama_pegawai = !empty($data->daftar_petugas) ? $data->daftar_petugas : $data->nama_lengkap;
             $kategori     = $data->kategori_laporan;
             $sub_kategori = $data->sub_kategori ?: '-';
             $wilayah      = $data->nama_wilayah ?: 'Kantor Induk';

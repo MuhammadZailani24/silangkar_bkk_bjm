@@ -444,6 +444,11 @@ if (session_status() === PHP_SESSION_NONE) {
                     <span class="nav-icon">📋</span>
                     <span class="nav-text">Riwayat Upload</span>
                 </a>
+
+                <a href="<?= BASE_URL ?>/pegawai-jadwal">
+    <span class="nav-icon">📅</span>
+    <span class="nav-text">Jadwal Pos Pelayanan</span>
+</a>
             </div>
         </div>
 

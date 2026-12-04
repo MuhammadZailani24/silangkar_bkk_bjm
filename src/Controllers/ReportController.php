@@ -23,7 +23,6 @@ class ReportController {
             
             $raw_sub = trim($_POST['sub_kategori'] ?? '');
             
-            // LOGIKA BARU: Jika GENDEC atau OMKABA, pastikan sub kategori diset ke "Tidak Ada"
             if (in_array($kategori, ['GENDEC', 'OMKABA'], true)) {
                 $sub_kategori = 'Tidak Ada';
             } else {
@@ -168,6 +167,7 @@ class ReportController {
                 $filePath = __DIR__ . '/../../public/uploads/reports/' . $fileData->nama_file_sistem;
                 if(file_exists($filePath)) unlink($filePath);
                 $pdo->prepare("DELETE FROM report_files WHERE id_file = ?")->execute([$id_file]);
+                Report::recordContributor($pdo, $id_report, $id_user, 'pembantu');
                 $_SESSION['success'] = "Berkas berhasil dihapus.";
             } else {
                 $_SESSION['error'] = "Gagal menghapus berkas.";
@@ -252,15 +252,26 @@ class ReportController {
                     'Dokumentasi' => true
                 ];
             case 'COP':
-                return [
-                    'Permohonan Agen' => true,
-                    'Surat Tugas' => true,
-                    'Berita Acara Pemeriksaan' => true,
-                    'Dokumentasi Kegiatan' => true,
-                    'Hasil Pemeriksaan' => true,
-                    'COP' => true,
-                    'Berkas RPL' => true
-                ];
+                if ($sub === 'Dalam Kota' || strtoupper($sub) === 'NON RPL') {
+                    return [
+                        'Permohonan Agen' => true,
+                        'Surat Tugas' => true,
+                        'Berita Acara Pemeriksaan' => true,
+                        'Dokumentasi Kegiatan' => true,
+                        'Hasil Pemeriksaan' => true,
+                        'COP' => true
+                    ];
+                } else {
+                    return [
+                        'Permohonan Agen' => true,
+                        'Surat Tugas' => true,
+                        'Berita Acara Pemeriksaan' => true,
+                        'Dokumentasi Kegiatan' => true,
+                        'Hasil Pemeriksaan' => true,
+                        'COP' => true,
+                        'Berkas RPL' => true
+                    ];
+                }
             case 'PHQC 14+':
                 if ($sub === 'Dalam Kota') {
                     return [

@@ -76,6 +76,14 @@ switch ($route) {
         AdminController::officeInfo($pdo);
         break;
 
+    case 'admin-dokumen-operasional':
+        if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
+            header("Location: " . BASE_URL . "/login");
+            exit;
+        }
+        AdminController::dokumenOperasional($pdo);
+        break;
+
     case 'admin-category':
         if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'admin') {
             header("Location: " . BASE_URL . "/login");
@@ -230,6 +238,22 @@ switch ($route) {
         PegawaiController::searchReportsApi($pdo);
         break;
 
+    case 'pegawai-jadwal':
+        if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'pegawai') {
+            header("Location: " . BASE_URL . "/login");
+            exit;
+        }
+        PegawaiController::jadwalPosPelayanan($pdo);
+        break;
+
+    case 'pegawai-download-jadwal':
+        if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'pegawai') {
+            header("Location: " . BASE_URL . "/login");
+            exit;
+        }
+        PegawaiController::downloadJadwal($pdo);
+        break;
+
     case 'form-input':
         if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'pegawai') {
             header("Location: " . BASE_URL . "/login");
@@ -285,6 +309,7 @@ switch ($route) {
     case 'admin-all-drafts':
         AdminController::allDrafts($pdo);
         break;
+        
         
     // DEFAULT 404 (Harus selalu diletakkan paling bawah)
     default:

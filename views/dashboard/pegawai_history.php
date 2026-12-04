@@ -22,6 +22,32 @@ $tanggal = $_GET['tanggal'] ?? null;
 $pegawai = $_GET['pegawai'] ?? null;
 
 $current_user_id = $_SESSION['id_user'] ?? 0;
+$current_user_name = trim((string)($_SESSION['nama_lengkap'] ?? ''));
+
+$isReportEditableByUser = function($row) use ($current_user_id, $current_user_name) {
+    if (!is_object($row)) return false;
+    if ((int)($row->id_user ?? 0) === (int)$current_user_id) return true;
+
+    $pembantuRaw = trim((string)($row->petugas_pembantu ?? ''));
+    if ($current_user_name !== '' && $pembantuRaw !== '') {
+        foreach (explode(',', $pembantuRaw) as $p) {
+            if (strcasecmp(trim($p), $current_user_name) === 0) {
+                return true;
+            }
+        }
+    }
+
+    $daftarRaw = trim((string)($row->daftar_petugas ?? ''));
+    if ($current_user_name !== '' && $daftarRaw !== '') {
+        foreach (explode(',', $daftarRaw) as $p) {
+            if (strcasecmp(trim($p), $current_user_name) === 0) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+};
 
 $groupedData = [];
 $bulanIndo = [
@@ -48,7 +74,7 @@ if (!empty($reports)) {
             $sub = 'Tidak Ada';
         }
         $w_name = !empty($row->nama_wilayah) ? $row->nama_wilayah : 'Kantor Induk';
-        $tgl_acuan = !empty($row->tanggal_pemeriksaan) ? $row->tanggal_pemeriksaan : date('Y-m-d', strtotime($row->waktu_upload));
+        $tgl_acuan = !empty($row->tanggal_pemeriksaan) ? $a_tgl = $row->tanggal_pemeriksaan : date('Y-m-d', strtotime($row->waktu_upload));
         $timestamp = strtotime($tgl_acuan);
         $y = date('Y', $timestamp);
         $m = date('m', $timestamp);
@@ -766,6 +792,11 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
                     <span class="nav-icon">📋</span>
                     <span class="nav-text">Riwayat Upload</span>
                 </a>
+
+                <a href="<?= BASE_URL ?>/pegawai-jadwal">
+    <span class="nav-icon">📅</span>
+    <span class="nav-text">Jadwal Pos Pelayanan</span>
+</a>
             </div>
         </div>
 
@@ -843,7 +874,6 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
             </div>
 
         <?php elseif (!$subKategori): ?>
-            <!-- dst ... Bagian ini tidak saya ubah karena sudah aman, tapi kode lengkap telah disediakan -->
             <div class="top-header">
                 <div class="top-header-left">
                     <button class="mobile-toggle-btn" onclick="toggleSidebar()">☰ Menu</button>
@@ -1000,7 +1030,7 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
 
             <div class="grid-folder">
                 <?php if (!empty($groupedData)): ?>
-                    <?php foreach(array_keys($groupedData) as$p): ?>
+                    <?php foreach(array_keys($groupedData) as $p): ?>
                         <a href="?kategori=<?= urlencode($kategori) ?>&sub=<?= urlencode($subKategori) ?>&wilker=<?= urlencode($wilker) ?>&tahun=<?= $tahun ?>&bulan=<?= urlencode($bulan) ?>&tanggal=<?= urlencode($tanggal) ?>&pegawai=<?= urlencode($p) ?>" class="card-folder">
                             <div class="icon">📁</div>
                             <div class="name"><?= htmlspecialchars($p) ?></div>
@@ -1033,18 +1063,26 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
                 </h3>
                 <div class="grid-history">
                     <?php if (!empty($groupedData)): ?>
-                        <?php foreach($groupedData as$row): ?>
-                            <?php $isMine = ($row->id_user ==$current_user_id); ?>
+                        <?php foreach($groupedData as $row): ?>
+                            <?php
+                                $isMine = $isReportEditableByUser($row);
+                                $pembuatTampil = $row->nama_pembuat_awal ?? ($row->nama_lengkap ?? '-');
+                                $pembantuTampil = trim((string)($row->petugas_pembantu ?? ''));
+                            ?>
                             
                             <div class="history-card <?= $isMine ? 'mine' : 'others' ?>">
                                 <?php if($isMine): ?>
-                                    <span class="badge-mine">Milik Anda</span>
+                                    <span class="badge-mine"><?= ((int)($row->id_user ?? 0) === (int)$current_user_id) ? 'Milik Anda' : 'Tim Anda' ?></span>
                                 <?php else: ?>
                                     <span class="badge-others">Milik Rekan</span>
                                 <?php endif; ?>
 
                                 <h4 class="doc-title"><?= htmlspecialchars($row->nama_kapal ?: '(Kapal Tanpa Nama)') ?></h4>
                                 <p class="doc-meta">
+                                    <strong>Pembuat:</strong> <?= htmlspecialchars($pembuatTampil) ?><br>
+                                    <?php if($pembantuTampil !== ''): ?>
+                                        <strong>Dibantu oleh:</strong> <?= htmlspecialchars($pembantuTampil) ?><br>
+                                    <?php endif; ?>
                                     <strong>Sub Kategori:</strong> <?= htmlspecialchars((in_array($kategori, $kategoriTanpaSub, true) || $row->sub_kategori === 'Tidak Ada') ? '-' : $displaySubKategori) ?><br>
                                     <strong>Wilayah Kerja:</strong> <?= htmlspecialchars($wilker) ?><br>
                                     <strong>Waktu Pemeriksaan:</strong> <?= htmlspecialchars($row->tanggal_pemeriksaan ?? '-') ?> (<?= htmlspecialchars($row->jam_pemeriksaan ?? '-') ?>)
@@ -1111,10 +1149,6 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
             window.addEventListener('DOMContentLoaded', () => updateDarkModeButton(true));
         }
 
-        // ===== LIVE SEARCH: helper alamat & diagnosa error (ditambahkan) =====
-        // Alamat API dipaksa SAMA-ORIGIN (hanya path dari BASE_URL). Jika BASE_URL berisi host/IP/protokol lain
-        // (mis. http://localhost atau IP lokal, sementara NAS diakses lewat domain/https), fetch akan diblokir
-        // oleh browser (CORS / mixed content) dan live search mati tanpa pesan.
         const searchApiBase = (function () {
             const raw = <?= json_encode((string) BASE_URL) ?>;
             try { return new URL(raw, window.location.origin).pathname.replace(/\/+$/, ''); }
@@ -1177,7 +1211,6 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
             let message = (err && err.message) ? err.message : 'Terjadi kesalahan tidak diketahui.';
             let hint = (err && err.hint) ? err.hint : '';
             if (err instanceof TypeError) {
-                // fetch() gagal total sebelum ada respons dari server
                 message = 'Gagal menghubungi server pencarian.';
                 hint = 'Penyebab umum: koneksi ke NAS terputus, diblokir CORS / mixed content (halaman https memanggil http), atau sertifikat SSL bermasalah. Halaman: '
                      + window.location.origin + ' | API: ' + window.location.origin + searchApiBase;
@@ -1228,7 +1261,7 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
                     fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
                         .then(res => res.text().then(text => parseSearchResponse(res, text, url)))
                         .then(data => {
-                            if (myReq !== searchReqId) return; // abaikan respons lama yang datang terlambat
+                            if (myReq !== searchReqId) return;
                             searchResults.innerHTML = '';
                             
                             if (data.length > 0) {
@@ -1244,7 +1277,8 @@ $displaySubKategori = $subKategori ? str_replace(['Dalam Kota', 'Luar Kota'], ['
                                     
                                     const meta = document.createElement('div');
                                     meta.className = 'search-item-meta';
-                                    meta.innerHTML = `<span>👤 ${item.nama_lengkap}</span> 
+                                    const petugasText = item.daftar_petugas || item.nama_lengkap || '-';
+                                    meta.innerHTML = `<span>👤 ${petugasText}</span> 
                                                       <span>📅 Periksa: ${item.tanggal_pemeriksaan || '-'}</span> 
                                                       <span>📁 Waktu: ${item.waktu_upload}</span>`;
                                     

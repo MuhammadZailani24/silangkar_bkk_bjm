@@ -1,4 +1,5 @@
 <?php
+// File: views/admin/documents.php
 /** @var array $documents */
 /** @var string $jenis */
 $jenis = $jenis ?? 'SOP';
@@ -272,7 +273,6 @@ if (session_status() === PHP_SESSION_NONE) {
         .top-header-left { display: flex; align-items: center; gap: 15px; }
         .mobile-toggle-btn { display: none; background: var(--g-700); color: white; border: none; padding: 9px 14px; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 700; font-family: inherit; }
 
-
         .btn-dark-mode {
             background: linear-gradient(135deg, var(--g-700), var(--g-600));
             color: white;
@@ -470,6 +470,7 @@ if (session_status() === PHP_SESSION_NONE) {
             border-left-color: #334155 !important;
             box-shadow: 0 14px 34px -14px rgba(0, 0, 0, 0.6);
         }
+        body.dark-mode .upload-box:hover, body.dark-mode .table-card:hover { background-color: #243044 !important; }
         body.dark-mode .table-card { border-top-color: #10b981; }
         body.dark-mode .upload-box h3 { color: #34d399 !important; }
         body.dark-mode th { background-color: #111827 !important; color: #34d399 !important; }
@@ -515,9 +516,14 @@ if (session_status() === PHP_SESSION_NONE) {
                     <span class="nav-text">Manajemen User</span>
                 </a>
 
-                <a href="<?= BASE_URL ?>/dashboard-admin" class="active">
+                <a href="<?= BASE_URL ?>/dashboard-admin">
                     <span class="nav-icon">📂</span>
                     <span class="nav-text">Laporan</span>
+                </a>
+
+                <a href="<?= BASE_URL ?>/admin-dokumen-operasional" class="active">
+                    <span class="nav-icon">📋</span>
+                    <span class="nav-text">Dokumen Operasional</span>
                 </a>
             </div>
         </div>
@@ -543,7 +549,7 @@ if (session_status() === PHP_SESSION_NONE) {
             </div>
             <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                 <button onclick="toggleDarkMode()" id="darkModeBtn" class="btn-dark-mode">🌙 Mode Gelap</button>
-                <a href="<?= BASE_URL ?>/dashboard-admin" class="back-btn">&larr; Kembali ke Menu Utama</a>
+                <a href="<?= BASE_URL ?>/admin-dokumen-operasional" class="back-btn">&larr; Kembali ke Dokumen Operasional</a>
             </div>
         </div>
 
@@ -576,7 +582,7 @@ if (session_status() === PHP_SESSION_NONE) {
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (count($documents) > 0): $no = 1; foreach($documents as $doc): ?>
+                        <?php if (!empty($documents) && count($documents) > 0): $no = 1; foreach($documents as $doc): ?>
                         <tr>
                             <td><?= $no++ ?></td>
                             <td><strong><?= htmlspecialchars($doc->nama_file_asli) ?></strong></td>

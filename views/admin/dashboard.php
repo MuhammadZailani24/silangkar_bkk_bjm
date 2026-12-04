@@ -369,7 +369,7 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
         }
         .btn-check-file:hover { transform: translateY(-2px); filter: brightness(1.08); }
 
-        /* Tombol & panel draft (inline style di HTML, dirapikan lewat selector atribut) */
+        /* Tombol & panel draft */
         button[onclick*="draftModal"],
         a[href*="admin-all-drafts"] {
             border-radius: 14px !important;
@@ -470,7 +470,7 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
         .toast-content h4 { margin: 0 0 5px 0; color: var(--g-900); font-size: 15px; font-weight: 800; }
         .toast-content p { margin: 0; color: #475569; font-size: 12px; line-height: 1.5; }
 
-        /* Modal draft (inline style di HTML, dirapikan lewat selector) */
+        /* Modal draft */
         #draftModal { background: rgba(6, 78, 59, 0.55) !important; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
         #draftModal > div { border-radius: 26px !important; padding: 30px !important; box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.55); max-height: 92vh; overflow-y: auto; }
         #draftModal h3 { border-bottom: 1px solid var(--line) !important; padding-bottom: 14px !important; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
@@ -613,6 +613,11 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
                     <span class="nav-icon">📂</span>
                     <span class="nav-text">Laporan</span>
                 </a>
+
+                <a href="<?= BASE_URL ?>/admin-dokumen-operasional">
+                    <span class="nav-icon">📋</span>
+                    <span class="nav-text">Dokumen Operasional</span>
+                </a>
             </div>
         </div>
 
@@ -631,7 +636,7 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
                 <button class="mobile-toggle-btn" onclick="toggleSidebar()">☰ Menu</button>
                 <div class="top-header">
                     <h1>Panel Administrator</h1>
-                    <p>Pilih kategori modul laporan dan dokumen administrasi di bawah ini.</p>
+                    <p>Pilih kategori modul laporan pemeriksaan di bawah ini.</p>
                 </div>
             </div>
             <button onclick="toggleDarkMode()" id="darkModeBtn" class="btn-dark-mode">🌙 Mode Gelap</button>
@@ -764,23 +769,6 @@ if (isset($pdo) && isset($_SESSION['id_user'])) {
                 <p>General Declaration<br>Balai Kekarantinaan Kesehatan Kelas I Banjarmasin</p>
             </a>
 
-        </div>
-
-        <h3 class="section-title">Dokumen & Standar Operasional</h3>
-        <div class="grid-container">
-            <a href="<?= BASE_URL ?>/admin-documents?jenis=<?= urlencode('Format Surat Tugas') ?>" class="card-modul" style="border-top-color: #d97706; --hover-bg: #fef3c7;">
-                <span class="subtitle" style="color: #d97706;">Dokumen Resmi</span>
-                <img src="https://cdn-icons-png.flaticon.com/512/2921/2921226.png" alt="Format Surat Tugas">
-                <h3>SURAT TUGAS</h3>
-                <p>Template & Format Surat Tugas Pemeriksaan<br>Balai Kekarantinaan Kesehatan Kelas I Banjarmasin</p>
-            </a>
-
-            <a href="<?= BASE_URL ?>/admin-documents?jenis=<?= urlencode('SOP') ?>" class="card-modul" style="border-top-color: #ea580c; --hover-bg: #ffedd5;">
-                <span class="subtitle" style="color: #ea580c;">Panduan Kerja</span>
-                <img src="https://cdn-icons-png.flaticon.com/512/1041/1041916.png" alt="SOP">
-                <h3>SOP</h3>
-                <p>Standar Operasional Prosedur Pelayanan<br>Balai Kekarantinaan Kesehatan Kelas I Banjarmasin</p>
-            </a>
         </div>
     </div>
 

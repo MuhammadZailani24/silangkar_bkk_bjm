@@ -23,6 +23,8 @@ $d = date('d-m-Y', $timestamp);
 
 $sub_kat = !empty($report->sub_kategori) ? $report->sub_kategori : 'Lainnya';
 $p_name = $report->nama_lengkap ?? '-';
+$pembuatAwal = $report->nama_pembuat_awal ?? ($report->nama_lengkap ?? '-');
+$petugasPembantu = trim((string)($report->petugas_pembantu ?? ''));
 $kategori = $report->kategori_laporan ?? 'COP';
 
 $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) . "&sub=" . urlencode($sub_kat) . "&tahun=" . $y . "&bulan=" . urlencode($m_name) . "&tanggal=" . urlencode($d) . "&pegawai=" . urlencode($p_name);
@@ -37,9 +39,6 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
-        /* ================================================= */
-        /* TOKEN WARNA (palet hijau asli, tidak diganti)     */
-        /* ================================================= */
         :root {
             --g-900: #064e3b;
             --g-800: #065f46;
@@ -74,13 +73,9 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
 
         :focus-visible { outline: 2px solid var(--g-400); outline-offset: 2px; }
 
-        /* Overlay untuk Sidebar di Mobile */
         .sidebar-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(6, 78, 59, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); z-index: 99; opacity: 0; transition: opacity 0.3s ease; }
         .sidebar-overlay.show { display: block; opacity: 1; }
 
-        /* ================================================= */
-        /* SIDEBAR                                           */
-        /* ================================================= */
         .sidebar {
             width: 280px;
             background:
@@ -270,29 +265,10 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
         .btn-logout { background: #b91c1c; color: white; margin-bottom: 0; }
         .btn-logout:hover { filter: brightness(1.12); }
 
-        /* ================================================= */
-        /* AREA UTAMA                                        */
-        /* ================================================= */
         .main-content { flex: 1; min-width: 0; padding: 28px 32px; background: transparent; min-height: 100vh; overflow-y: auto; box-sizing: border-box; }
 
-        .top-header-flex {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 26px;
-            flex-wrap: wrap;
-            gap: 15px;
-            padding: 14px 18px;
-            background: rgba(255, 255, 255, 0.78);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border: 1px solid var(--line);
-            border-radius: 20px;
-            box-shadow: var(--shadow-card);
-        }
         .top-header-left { display: flex; align-items: center; gap: 15px; }
         .mobile-toggle-btn { display: none; background: var(--g-700); color: white; border: none; padding: 9px 14px; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 700; font-family: inherit; }
-
 
         .btn-dark-mode {
             background: linear-gradient(135deg, var(--g-700), var(--g-600));
@@ -316,7 +292,6 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
             box-shadow: 0 12px 22px -8px rgba(4, 120, 87, 0.7);
         }
 
-        /* Kartu utama (header halaman ada di dalam kartu) */
         .card {
             background: white;
             padding: 28px 32px 30px 32px;
@@ -354,7 +329,6 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
         }
         .info-box strong { color: var(--g-900); font-weight: 700; }
 
-        /* Notifikasi sesi (inline style di HTML, dirapikan lewat selector atribut) */
         div[style*="background: #d1fae5"],
         div[style*="background: #fee2e2"] {
             padding: 14px 18px !important;
@@ -369,7 +343,6 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
 
         .card h3[style] { margin-bottom: 6px; font-weight: 800; letter-spacing: -0.01em; }
 
-        /* Tabel berkas */
         .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 14px; }
 
         table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 10px; min-width: 650px; }
@@ -390,7 +363,6 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
         tbody tr { transition: background-color 0.2s ease; }
         tbody tr:hover { background-color: rgba(16, 185, 129, 0.07); }
 
-        /* Tombol */
         .action-group { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; }
         .btn {
             padding: 8px 14px;
@@ -429,7 +401,6 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
         .back-link { color: #64748b; text-decoration: none; font-weight: 700; font-size: 13px; padding: 12px 16px; border-radius: 12px; transition: background 0.2s, color 0.2s; }
         .back-link:hover { background: rgba(100, 116, 139, 0.12); color: #334155; }
 
-        /* Modal hapus */
         .modal {
             display: none;
             position: fixed;
@@ -477,9 +448,6 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
         .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
         .btn-secondary { background: #e2e8f0; color: #334155; box-shadow: none; }
 
-        /* ================================================= */
-        /* CSS RESPONSIVE (MOBILE FRIENDLY)                  */
-        /* ================================================= */
         @media (max-width: 768px) {
             .mobile-toggle-btn { display: inline-block; }
             .sidebar { position: fixed; top: 0; left: -300px; height: 100vh; z-index: 1001; width: 280px !important; }
@@ -506,7 +474,6 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
             *, *::before, *::after { transition: none !important; }
         }
 
-        /* DARK MODE STYLES */
         body.dark-mode {
             background-color: #0f172a !important;
             background-image:
@@ -553,10 +520,8 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
 </head>
 <body>
 
-    <!-- Overlay Melayang Untuk Layar Mobile -->
     <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar()"></div>
 
-    <!-- Sidebar Admin -->
     <div class="sidebar" id="sidebar">
         <div>
             <div class="sidebar-header">
@@ -587,6 +552,11 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
                     <span class="nav-icon">📂</span>
                     <span class="nav-text">Laporan</span>
                 </a>
+
+                <a href="<?= BASE_URL ?>/admin-dokumen-operasional">
+                    <span class="nav-icon">📂</span>
+                    <span class="nav-text">Dokumen Operasional</span>
+                </a>
             </div>
         </div>
 
@@ -599,12 +569,10 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
         </div>
     </div>
 
-    <!-- Main Content -->
     <div class="main-content">
         <div class="card">
             <div class="top-flex">
                 <div class="top-header-left">
-                    <!-- Tombol Menu Mobile Khusus HP -->
                     <button class="mobile-toggle-btn" onclick="toggleSidebar()">☰ Menu</button>
                     <h2>Detail Laporan: <?= htmlspecialchars($report->kategori_laporan ?? '-') ?></h2>
                 </div>
@@ -613,7 +581,10 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
             
             <div class="info-box">
                 <strong>Wilayah Kerja:</strong> <?= htmlspecialchars($report->nama_wilayah ?? '-') ?><br>
-                <strong>Pegawai Pengunggah:</strong> <?= htmlspecialchars($report->nama_lengkap ?? '-') ?><br>
+                <strong>Pegawai Pengunggah:</strong> <?= htmlspecialchars($pembuatAwal) ?><br>
+                <?php if($petugasPembantu !== ''): ?>
+                    <strong>Dibantu oleh:</strong> <?= htmlspecialchars($petugasPembantu) ?><br>
+                <?php endif; ?>
                 <strong>Nama Kapal:</strong> <?= htmlspecialchars($report->nama_kapal ?? '-') ?><br>
                 <strong>Tanggal Pemeriksaan:</strong> <?= htmlspecialchars($report->tanggal_pemeriksaan ?? '-') ?><br>
                 <strong>Waktu Upload Sistem:</strong> <?= method_exists('ReportController', 'formatIndoDateTime') ? ReportController::formatIndoDateTime($report->waktu_upload) : htmlspecialchars($report->waktu_upload) ?>
@@ -664,7 +635,7 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
 
             <div class="nav-back-group">
                 <a href="<?= $adminFolderUrl ?>" class="btn-back-folder">
-                    &larr; Kembali ke Folder <?= htmlspecialchars($p_name) ?> (<?= htmlspecialchars($d) ?>)
+                    &larr; Kembali ke Folder <?= htmlspecialchars($pembuatAwal) ?> (<?= htmlspecialchars($d) ?>)
                 </a>
                 
                 <a href="<?= BASE_URL ?>/admin-category?kategori=<?= urlencode($report->kategori_laporan) ?>" class="back-link">
@@ -730,7 +701,6 @@ $adminFolderUrl = BASE_URL . "/admin-category?kategori=" . urlencode($kategori) 
             document.getElementById('deleteModal').style.display = 'none';
         }
 
-        // Dark Mode Logic
         function toggleDarkMode() {
             document.body.classList.toggle('dark-mode');
             const isDark = document.body.classList.contains('dark-mode');

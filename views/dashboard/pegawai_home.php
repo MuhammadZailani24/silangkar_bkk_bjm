@@ -558,6 +558,11 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
                     <span class="nav-icon">📋</span>
                     <span class="nav-text">Riwayat Upload</span>
                 </a>
+
+                <a href="<?= BASE_URL ?>/pegawai-jadwal">
+    <span class="nav-icon">📅</span>
+    <span class="nav-text">Jadwal Pos Pelayanan</span>
+</a>
             </div>
         </div>
 
@@ -620,9 +625,12 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
                     <h4 style="margin: 12px 0 5px 0; color: #1e293b; font-size: 16px;"><?= htmlspecialchars($draft->nama_kapal ?: '(Nama Kapal Belum Diisi)') ?></h4>
                     
                     <div style="font-size: 12px; color: #64748b; margin-bottom: 15px; background: #f8fafc; padding: 8px; border-radius: 6px; border: 1px dashed #cbd5e1;">
-                        <span style="display:block; margin-bottom: 4px;">👤 <strong>Dibuat oleh:</strong> <?= htmlspecialchars($draft->nama_pembuat) ?> 
+                        <span style="display:block; margin-bottom: 4px;">👤 <strong>Dibuat oleh:</strong> <?= htmlspecialchars($draft->nama_pembuat_awal ?? $draft->nama_pembuat) ?> 
                         <?php if(strtolower($draft->role) === 'admin'): ?><span style="background: #ef4444; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; margin-left: 5px;">Admin</span><?php endif; ?>
                         </span>
+                        <?php if (!empty($draft->petugas_pembantu)): ?>
+                        <span style="display:block; margin-bottom: 4px;">🤝 <strong>Dibantu oleh:</strong> <?= htmlspecialchars($draft->petugas_pembantu) ?></span>
+                        <?php endif; ?>
                         <span style="display:block;">⏰ Terakhir Simpan: <?= htmlspecialchars($draft->waktu_upload) ?></span>
                     </div>
                     

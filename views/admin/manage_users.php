@@ -456,6 +456,11 @@ if (session_status() === PHP_SESSION_NONE) {
                     <span class="nav-icon">📂</span>
                     <span class="nav-text">Laporan</span>
                 </a>
+
+                <a href="<?= BASE_URL ?>/admin-dokumen-operasional">
+                    <span class="nav-icon">📂</span>
+                    <span class="nav-text">Dokumen Operasional</span>
+                </a>
             </div>
         </div>
 

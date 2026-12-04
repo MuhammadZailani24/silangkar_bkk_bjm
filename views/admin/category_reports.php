@@ -22,6 +22,39 @@ $bulan = $_GET['bulan'] ?? null;
 $tanggal = $_GET['tanggal'] ?? null;
 $pegawai = $_GET['pegawai'] ?? null;
 
+/**
+ * Mengambil daftar unik nama petugas dari satu baris laporan.
+ */
+function ekstrakDaftarPetugas($row): array {
+    $rawParts = [];
+    foreach (['nama_pembuat_awal', 'nama_pembuat', 'nama_lengkap', 'petugas_pembantu', 'daftar_petugas'] as $field) {
+        if (!empty($row->{$field}) && is_string($row->{$field})) {
+            $split = explode(',', $row->{$field});
+            $rawParts = array_merge($rawParts, $split);
+        }
+    }
+
+    $result = [];
+    $seen = [];
+    foreach ($rawParts as $part) {
+        $clean = trim((string)$part);
+        if ($clean === '' || $clean === '-') {
+            continue;
+        }
+        $key = mb_strtolower($clean, 'UTF-8');
+        if (!isset($seen[$key])) {
+            $seen[$key] = true;
+            $result[] = $clean;
+        }
+    }
+
+    if (empty($result)) {
+        $result[] = 'Tanpa Nama Pegawai';
+    }
+
+    return $result;
+}
+
 $groupedData = [];
 $bulanIndo = [
     '01' => 'Januari', '02' => 'Februari', '03' => 'Maret',
@@ -54,7 +87,7 @@ if (!empty($reports)) {
         $m = date('m', $timestamp);
         $m_name = $bulanIndo[$m];
         $d = date('d-m-Y', $timestamp);
-        $p_name = $row->nama_lengkap;
+        $petugasList = ekstrakDaftarPetugas($row);
         
         if (!$subKategori) {
             $groupedData[$sub] = true;
@@ -67,14 +100,18 @@ if (!empty($reports)) {
         } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && !$tanggal) {
             $groupedData[$d] = true;
         } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && !$pegawai) {
-            $groupedData[$p_name] = true;
-        } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && $pegawai == $p_name) {
+            foreach ($petugasList as $p_name) {
+                $groupedData[$p_name] = true;
+            }
+        } elseif ($subKategori == $sub && $wilker == $w_name && $tahun == $y && $bulan == $m_name && $tanggal == $d && in_array($pegawai, $petugasList, true)) {
             $groupedData[] = $row;
         }
     }
 
     if (!$subKategori && !empty($groupedData)) {
         ksort($groupedData);
+    } elseif ($subKategori && $wilker && $tahun && $bulan && $tanggal && !$pegawai && !empty($groupedData)) {
+        ksort($groupedData, SORT_NATURAL | SORT_FLAG_CASE);
     }
 }
 
@@ -97,6 +134,12 @@ if ($pegawai) {
 } else {
     $backUrl = BASE_URL . "/dashboard-admin";
 }
+
+$todayDate = date('Y-m-d');
+$firstMonthDate = date('Y-m-01');
+$lastMonthDate = date('Y-m-t');
+$firstYearDate = date('Y-01-01');
+$lastYearDate = date('Y-12-31');
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -108,9 +151,6 @@ if ($pegawai) {
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
-        /* ================================================= */
-        /* TOKEN WARNA (palet hijau asli, tidak diganti)     */
-        /* ================================================= */
         :root {
             --g-900: #064e3b;
             --g-800: #065f46;
@@ -145,13 +185,9 @@ if ($pegawai) {
 
         :focus-visible { outline: 2px solid var(--g-400); outline-offset: 2px; }
 
-        /* Overlay untuk Sidebar di Mobile */
         .sidebar-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(6, 78, 59, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); z-index: 99; opacity: 0; transition: opacity 0.3s ease; }
         .sidebar-overlay.show { display: block; opacity: 1; }
 
-        /* ================================================= */
-        /* SIDEBAR                                           */
-        /* ================================================= */
         .sidebar {
             width: 280px;
             background:
@@ -341,9 +377,6 @@ if ($pegawai) {
         .btn-logout { background: #b91c1c; color: white; margin-bottom: 0; }
         .btn-logout:hover { filter: brightness(1.12); }
 
-        /* ================================================= */
-        /* AREA UTAMA                                        */
-        /* ================================================= */
         .main-content { flex: 1; min-width: 0; padding: 28px 32px; background: transparent; min-height: 100vh; overflow-y: auto; box-sizing: border-box; }
 
         .top-header-flex {
@@ -363,7 +396,6 @@ if ($pegawai) {
         }
         .top-header-left { display: flex; align-items: center; gap: 15px; }
         .mobile-toggle-btn { display: none; background: var(--g-700); color: white; border: none; padding: 9px 14px; border-radius: 12px; cursor: pointer; font-size: 14px; font-weight: 700; font-family: inherit; }
-
 
         .btn-dark-mode {
             background: linear-gradient(135deg, var(--g-700), var(--g-600));
@@ -405,7 +437,6 @@ if ($pegawai) {
         }
         .back-btn:hover { transform: translateY(-2px); filter: brightness(1.1); }
 
-        /* Pencarian */
         .search-container { position: relative; margin-bottom: 30px; width: 100%; max-width: 620px; }
         #realtimeSearch {
             width: 100%;
@@ -431,8 +462,7 @@ if ($pegawai) {
         .search-item-meta { font-size: 12px; color: #64748b; margin-top: 6px; display: flex; gap: 12px; flex-wrap: wrap; }
         .search-empty { padding: 16px; text-align: center; color: #64748b; font-size: 14px; font-style: italic; }
 
-        /* Kartu navigasi tahap 1-4 */
-        .grid-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 22px; }
+        .grid-nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px; }
         .card-wrapper {
             display: flex;
             flex-direction: column;
@@ -465,25 +495,59 @@ if ($pegawai) {
             background: color-mix(in srgb, currentColor 12%, transparent);
         }
 
-        /* Panel cetak (inline style di HTML, dirapikan lewat selector atribut) */
-        .card-wrapper > div[style*="rgba(0,0,0,0.02)"] {
-            background: rgba(6, 95, 70, 0.04) !important;
-            padding: 16px 20px 20px 20px !important;
-            border-top: 1px solid var(--line) !important;
+        .export-box {
+            background: rgba(6, 95, 70, 0.04);
+            padding: 16px 20px 20px 20px;
+            border-top: 1px solid var(--line);
+            text-align: left;
         }
-        select[name="id_wilayah"] {
+        .export-box-title {
+            display: block;
+            font-size: 13px;
+            font-weight: 700;
+            color: #475569;
+            margin-bottom: 10px;
+        }
+        .export-field-label {
+            display: block;
+            font-size: 12px;
+            font-weight: 600;
+            color: #475569;
+            margin-bottom: 5px;
+        }
+        .export-control {
             width: 100%;
-            padding: 11px 14px !important;
-            border-radius: 12px !important;
-            border: 1px solid #cbd5e1 !important;
-            background: #ffffff;
+            padding: 9px 12px;
+            border-radius: 10px;
+            border: 1px solid #cbd5e1;
+            margin-bottom: 10px;
+            font-size: 13px;
             font-family: inherit;
+            color: #334155;
+            background: #ffffff;
             outline: none;
             transition: border-color 0.2s, box-shadow 0.2s;
         }
-        select[name="id_wilayah"]:focus { border-color: #10b981 !important; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18); }
+        .export-control:focus {
+            border-color: #10b981;
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+        }
+        .date-range-box {
+            display: none;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .date-range-box.show {
+            display: grid;
+        }
+        .date-range-box .export-control {
+            margin-bottom: 0;
+            padding: 8px 9px;
+            font-size: 12px;
+        }
 
-        .export-actions { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+        .export-actions { display: flex; gap: 10px; justify-content: center; margin-top: 8px; }
         .btn-export {
             flex: 1;
             text-align: center;
@@ -506,7 +570,6 @@ if ($pegawai) {
         .btn-pdf { background-color: #dc2626; box-shadow: 0 10px 20px -12px rgba(220, 38, 38, 0.9); }
         .btn-excel { background-color: #16a34a; box-shadow: 0 10px 20px -12px rgba(22, 163, 74, 0.9); }
 
-        /* Notifikasi kosong (inline style di HTML) */
         p[style*="background: white"] {
             border-radius: 18px !important;
             padding: 22px 24px !important;
@@ -515,7 +578,6 @@ if ($pegawai) {
             line-height: 1.6;
         }
 
-        /* Daftar tanggal (tahap 5) */
         .list-vertical { display: flex; flex-direction: column; gap: 12px; }
         .card-list-date {
             background: white;
@@ -535,7 +597,6 @@ if ($pegawai) {
         .card-list-date .date-text { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 10px; color: var(--g-900); }
         .card-list-date .date-arrow { color: #10b981; font-weight: 700; font-size: 14px; white-space: nowrap; }
 
-        /* Folder pegawai (tahap 6) */
         .grid-folder { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; }
         .card-folder {
             background: white;
@@ -555,9 +616,8 @@ if ($pegawai) {
         }
         .card-folder:hover { background: #f4fbf7 !important; border-color: #10b981; transform: translateY(-5px); box-shadow: var(--shadow-card-hover); }
         .card-folder .icon { font-size: 40px; }
-        .card-folder .name { font-weight: 700; font-size: 15px; color: var(--g-900); word-break: break-all; }
+        .card-folder .name { font-weight: 700; font-size: 15px; color: var(--g-900); word-break: break-word; }
 
-        /* Kartu dokumen (tahap akhir) */
         div[style*="border-top: 5px solid #065f46"] {
             border-radius: 24px !important;
             padding: 26px 28px !important;
@@ -590,7 +650,7 @@ if ($pegawai) {
         .history-card:hover { background-color: #f0f9ff !important; transform: translateY(-3px); box-shadow: var(--shadow-card-hover); }
 
         .badge-admin { background: #e0f2fe; color: #0369a1; font-size: 11px; padding: 5px 11px; border-radius: 999px; font-weight: 700; position: absolute; top: 18px; right: 18px; }
-        .doc-title { font-size: 16px; font-weight: 800; color: var(--g-900); margin: 0 0 10px 0; padding-right: 110px; word-break: break-all; }
+        .doc-title { font-size: 16px; font-weight: 800; color: var(--g-900); margin: 0 0 10px 0; padding-right: 110px; word-break: break-word; }
         .doc-meta { font-size: 13px; color: #475569; margin: 0 0 18px 0; line-height: 1.7; }
         .action-group { display: flex; gap: 8px; flex-wrap: wrap; }
         .btn-detail, .btn-hapus {
@@ -623,6 +683,7 @@ if ($pegawai) {
             .card-wrapper, .card-folder, .history-card { border-radius: 20px; }
             .card-list-date { flex-direction: column; align-items: flex-start; gap: 10px; }
             .card-list-date .date-arrow { align-self: flex-end; }
+            .date-range-box { grid-template-columns: 1fr; }
             .export-actions { flex-direction: column; }
             div[style*="border-top: 5px solid #065f46"] { padding: 18px 16px !important; border-radius: 20px !important; }
             .doc-title { padding-right: 0; margin-top: 30px; }
@@ -632,7 +693,6 @@ if ($pegawai) {
             *, *::before, *::after { transition: none !important; animation: none !important; }
         }
 
-        /* DARK MODE */
         body.dark-mode {
             background-color: #0f172a !important;
             background-image:
@@ -675,9 +735,12 @@ if ($pegawai) {
         body.dark-mode .badge-admin { background: rgba(14, 165, 233, 0.18); color: #7dd3fc; }
         body.dark-mode .btn-dark-mode { background: #34d399 !important; color: #064e3b !important; box-shadow: 0 8px 18px -8px rgba(52, 211, 153, 0.5); }
 
-        body.dark-mode .card-wrapper > div[style*="rgba(0,0,0,0.02)"] { background: rgba(255, 255, 255, 0.03) !important; border-top-color: #334155 !important; }
-        body.dark-mode .card-wrapper > div[style*="rgba(0,0,0,0.02)"] span { color: #94a3b8 !important; }
-        body.dark-mode select[name="id_wilayah"] { background: #0f172a; color: #f1f5f9 !important; border-color: #334155 !important; }
+        body.dark-mode .export-box { background: rgba(255, 255, 255, 0.03); border-top-color: #334155; }
+        body.dark-mode .export-box-title,
+        body.dark-mode .export-field-label { color: #94a3b8; }
+        body.dark-mode .export-control { background: #0f172a; color: #f1f5f9; border-color: #334155; }
+        body.dark-mode .export-control:focus { border-color: #34d399; box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18); }
+
         body.dark-mode p[style*="background: white"] { background: #1e293b !important; color: #94a3b8 !important; border-color: #334155; box-shadow: none; }
         body.dark-mode div[style*="border-top: 5px solid #065f46"] {
             background: #1e293b !important;
@@ -730,6 +793,11 @@ if ($pegawai) {
                     <span class="nav-icon">📂</span>
                     <span class="nav-text">Laporan</span>
                 </a>
+
+                <a href="<?= BASE_URL ?>/admin-dokumen-operasional">
+                    <span class="nav-icon">📂</span>
+                    <span class="nav-text">Dokumen Operasional</span>
+                </a>
             </div>
         </div>
 
@@ -779,18 +847,39 @@ if ($pegawai) {
                                 <h3>📍 <?= htmlspecialchars($display_sub) ?></h3>
                             </a>
                             
-                            <div style="background: rgba(0,0,0,0.02); padding: 15px; border-top: 1px solid rgba(0,0,0,0.05); text-align:left;">
-                                <span style="display:block; font-size: 13px; font-weight: bold; color: #475569; margin-bottom: 8px;">Cetak Laporan (Selesai & Draft):</span>
-                                <form action="<?= BASE_URL ?>/admin-export" method="GET" target="_blank">
+                            <div class="export-box">
+                                <span class="export-box-title">Cetak Laporan (Selesai & Draft):</span>
+                                <form action="<?= BASE_URL ?>/admin-export" method="GET" target="_blank" class="export-form">
                                     <input type="hidden" name="kategori" value="<?= htmlspecialchars($kategori) ?>">
                                     <input type="hidden" name="sub" value="<?= htmlspecialchars($sub_key) ?>">
                                     
-                                    <select name="id_wilayah" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid #cbd5e1; margin-bottom: 12px; font-size:13px; color: #333;">
+                                    <label class="export-field-label">Wilayah Kerja:</label>
+                                    <select name="id_wilayah" class="export-control">
                                         <option value="">-- Semua Wilayah Kerja --</option>
                                         <?php if(!empty($wilayahList)): foreach($wilayahList as $wil): ?>
                                             <option value="<?= $wil['id_wilayah'] ?>"><?= htmlspecialchars($wil['nama_wilayah']) ?></option>
                                         <?php endforeach; endif; ?>
                                     </select>
+
+                                    <label class="export-field-label">Periode Waktu:</label>
+                                    <select name="periode" class="export-control periode-select" onchange="handlePeriodeChange(this)">
+                                        <option value="all">Semua Waktu</option>
+                                        <option value="today">Hari Ini</option>
+                                        <option value="month">Bulan Ini</option>
+                                        <option value="year">Tahun Ini</option>
+                                        <option value="range">Rentang Waktu</option>
+                                    </select>
+
+                                    <div class="date-range-box">
+                                        <div>
+                                            <label class="export-field-label">Dari Tanggal</label>
+                                            <input type="date" name="tgl_mulai" class="export-control tgl-mulai" value="<?= $todayDate ?>">
+                                        </div>
+                                        <div>
+                                            <label class="export-field-label">Sampai Tanggal</label>
+                                            <input type="date" name="tgl_selesai" class="export-control tgl-selesai" value="<?= $todayDate ?>">
+                                        </div>
+                                    </div>
                                     
                                     <div class="export-actions">
                                         <button type="submit" name="format" value="pdf" class="btn-export btn-pdf">
@@ -820,16 +909,39 @@ if ($pegawai) {
                         <span style="color: #ef4444;">Aksi Administrator</span>
                         <h3 style="color: #064e3b; margin-top: 5px;">🖨️ Cetak Seluruh Laporan <?= htmlspecialchars($kategori) ?></h3>
                     </div>
-                    <div style="background: rgba(0,0,0,0.02); padding: 15px; border-top: 1px solid rgba(0,0,0,0.05); text-align:left;">
-                        <form action="<?= BASE_URL ?>/admin-export" method="GET" target="_blank">
+                    <div class="export-box">
+                        <form action="<?= BASE_URL ?>/admin-export" method="GET" target="_blank" class="export-form">
                             <input type="hidden" name="kategori" value="<?= htmlspecialchars($kategori) ?>">
                             <input type="hidden" name="sub" value="<?= htmlspecialchars($subKategori) ?>">
-                            <select name="id_wilayah" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid #cbd5e1; margin-bottom: 12px; font-size:13px; color: #333;">
+
+                            <label class="export-field-label">Wilayah Kerja:</label>
+                            <select name="id_wilayah" class="export-control">
                                 <option value="">-- Semua Wilayah Kerja --</option>
                                 <?php if(!empty($wilayahList)): foreach($wilayahList as $wil): ?>
                                     <option value="<?= $wil['id_wilayah'] ?>"><?= htmlspecialchars($wil['nama_wilayah']) ?></option>
                                 <?php endforeach; endif; ?>
                             </select>
+
+                            <label class="export-field-label">Periode Waktu:</label>
+                            <select name="periode" class="export-control periode-select" onchange="handlePeriodeChange(this)">
+                                <option value="all">Semua Waktu</option>
+                                <option value="today">Hari Ini</option>
+                                <option value="month">Bulan Ini</option>
+                                <option value="year">Tahun Ini</option>
+                                <option value="range">Rentang Waktu</option>
+                            </select>
+
+                            <div class="date-range-box">
+                                <div>
+                                    <label class="export-field-label">Dari Tanggal</label>
+                                    <input type="date" name="tgl_mulai" class="export-control tgl-mulai" value="<?= $todayDate ?>">
+                                </div>
+                                <div>
+                                    <label class="export-field-label">Sampai Tanggal</label>
+                                    <input type="date" name="tgl_selesai" class="export-control tgl-selesai" value="<?= $todayDate ?>">
+                                </div>
+                            </div>
+
                             <div class="export-actions">
                                 <button type="submit" name="format" value="pdf" class="btn-export btn-pdf">📄 Cetak PDF</button>
                                 <button type="submit" name="format" value="excel" class="btn-export btn-excel">📊 Cetak Excel</button>
@@ -923,11 +1035,23 @@ if ($pegawai) {
                 <div class="grid-history">
                     <?php if (!empty($groupedData)): ?>
                         <?php foreach($groupedData as $row): ?>
+                            <?php
+                                $semuaPetugas = ekstrakDaftarPetugas($row);
+                                $pembuatTampil = $row->nama_pembuat_awal ?? ($row->nama_lengkap ?? ($semuaPetugas[0] ?? '-'));
+                                $pembantuList = array_values(array_filter($semuaPetugas, function($nama) use ($pembuatTampil) {
+                                    return mb_strtolower($nama, 'UTF-8') !== mb_strtolower((string)$pembuatTampil, 'UTF-8');
+                                }));
+                                $pembantuTampil = !empty($pembantuList) ? implode(', ', $pembantuList) : trim((string)($row->petugas_pembantu ?? ''));
+                            ?>
                             <div class="history-card">
                                 <span class="badge-admin">Hak Akses Admin</span>
 
                                 <h4 class="doc-title"><?= htmlspecialchars($row->nama_kapal ?: '(Kapal Tanpa Nama)') ?></h4>
                                 <p class="doc-meta">
+                                    <strong>Pembuat:</strong> <?= htmlspecialchars($pembuatTampil) ?><br>
+                                    <?php if($pembantuTampil !== ''): ?>
+                                        <strong>Dibantu oleh:</strong> <?= htmlspecialchars($pembantuTampil) ?><br>
+                                    <?php endif; ?>
                                     <strong>Wilayah Kerja:</strong> <?= htmlspecialchars($wilker) ?><br>
                                     <strong>Sub:</strong> <?= htmlspecialchars((in_array($kategori, $kategoriTanpaSub, true) || $row->sub_kategori === 'Tidak Ada') ? '-' : str_replace(['Dalam Kota', 'Luar Kota'], ['NON RPL', 'RPL'], $row->sub_kategori)) ?><br>
                                     <strong>Waktu Pemeriksaan:</strong> <?= htmlspecialchars($row->tanggal_pemeriksaan ?? '-') ?> (<?= htmlspecialchars($row->jam_pemeriksaan ?? '-') ?>)
@@ -948,6 +1072,74 @@ if ($pegawai) {
     </div>
 
     <script>
+        const EXPORT_PRESETS = {
+            today: { start: '<?= $todayDate ?>', end: '<?= $todayDate ?>' },
+            month: { start: '<?= $firstMonthDate ?>', end: '<?= $lastMonthDate ?>' },
+            year:  { start: '<?= $firstYearDate ?>', end: '<?= $lastYearDate ?>' }
+        };
+
+        function handlePeriodeChange(selectEl) {
+            const form = selectEl.closest('form');
+            if (!form) return;
+
+            const rangeBox = form.querySelector('.date-range-box');
+            const startInput = form.querySelector('.tgl-mulai');
+            const endInput = form.querySelector('.tgl-selesai');
+            const val = selectEl.value;
+
+            if (val === 'range') {
+                if (rangeBox) rangeBox.classList.add('show');
+                if (startInput) startInput.disabled = false;
+                if (endInput) endInput.disabled = false;
+            } else {
+                if (rangeBox) rangeBox.classList.remove('show');
+                if (EXPORT_PRESETS[val]) {
+                    if (startInput) {
+                        startInput.value = EXPORT_PRESETS[val].start;
+                        startInput.disabled = false;
+                    }
+                    if (endInput) {
+                        endInput.value = EXPORT_PRESETS[val].end;
+                        endInput.disabled = false;
+                    }
+                } else {
+                    if (startInput) {
+                        startInput.value = '';
+                        startInput.disabled = true;
+                    }
+                    if (endInput) {
+                        endInput.value = '';
+                        endInput.disabled = true;
+                    }
+                }
+            }
+        }
+
+        document.querySelectorAll('.export-form').forEach(form => {
+            const sel = form.querySelector('.periode-select');
+            if (sel) handlePeriodeChange(sel);
+
+            form.addEventListener('submit', function(e) {
+                const selPeriode = form.querySelector('.periode-select');
+                const startInput = form.querySelector('.tgl-mulai');
+                const endInput = form.querySelector('.tgl-selesai');
+
+                if (selPeriode && selPeriode.value === 'range') {
+                    const sVal = startInput ? startInput.value : '';
+                    const eVal = endInput ? endInput.value : '';
+                    if (!sVal || !eVal) {
+                        e.preventDefault();
+                        alert('Silakan isi tanggal mulai dan tanggal sampai untuk rentang waktu.');
+                        return;
+                    }
+                    if (sVal > eVal) {
+                        e.preventDefault();
+                        alert('Tanggal mulai tidak boleh lebih besar dari tanggal sampai.');
+                    }
+                }
+            });
+        });
+
         function toggleSidebar() {
             const sidebar = document.getElementById('sidebar');
             const overlay = document.getElementById('sidebar-overlay');
@@ -993,10 +1185,6 @@ if ($pegawai) {
             window.addEventListener('DOMContentLoaded', () => updateDarkModeButton(true));
         }
 
-        // ===== LIVE SEARCH: helper alamat & diagnosa error (ditambahkan) =====
-        // Alamat API dipaksa SAMA-ORIGIN (hanya path dari BASE_URL). Jika BASE_URL berisi host/IP/protokol lain
-        // (mis. http://localhost atau IP lokal, sementara NAS diakses lewat domain/https), fetch akan diblokir
-        // oleh browser (CORS / mixed content) dan live search mati tanpa pesan.
         const searchApiBase = (function () {
             const raw = <?= json_encode((string) BASE_URL) ?>;
             try { return new URL(raw, window.location.origin).pathname.replace(/\/+$/, ''); }
@@ -1059,7 +1247,6 @@ if ($pegawai) {
             let message = (err && err.message) ? err.message : 'Terjadi kesalahan tidak diketahui.';
             let hint = (err && err.hint) ? err.hint : '';
             if (err instanceof TypeError) {
-                // fetch() gagal total sebelum ada respons dari server
                 message = 'Gagal menghubungi server pencarian.';
                 hint = 'Penyebab umum: koneksi ke NAS terputus, diblokir CORS / mixed content (halaman https memanggil http), atau sertifikat SSL bermasalah. Halaman: '
                      + window.location.origin + ' | API: ' + window.location.origin + searchApiBase;
@@ -1110,7 +1297,7 @@ if ($pegawai) {
                     fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
                         .then(res => res.text().then(text => parseSearchResponse(res, text, url)))
                         .then(data => {
-                            if (myReq !== searchReqId) return; // abaikan respons lama yang datang terlambat
+                            if (myReq !== searchReqId) return;
                             searchResults.innerHTML = '';
                             
                             if (data.length > 0) {
@@ -1125,7 +1312,8 @@ if ($pegawai) {
                                     
                                     const meta = document.createElement('div');
                                     meta.className = 'search-item-meta';
-                                    meta.innerHTML = `<span>👤 ${item.nama_lengkap}</span> 
+                                    const petugasText = item.daftar_petugas || item.nama_lengkap || '-';
+                                    meta.innerHTML = `<span>👤 ${petugasText}</span> 
                                                       <span>📅 Periksa: ${item.tanggal_pemeriksaan || '-'}</span> 
                                                       <span>📁 Waktu: ${item.waktu_upload}</span>`;
                                     

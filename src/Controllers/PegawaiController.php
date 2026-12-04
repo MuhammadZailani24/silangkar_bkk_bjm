@@ -1,6 +1,7 @@
 <?php
 // File: src/Controllers/PegawaiController.php
 require_once __DIR__ . '/../Models/Report.php';
+require_once __DIR__ . '/../Models/AdminDocument.php';
 
 class PegawaiController {
 
@@ -146,6 +147,77 @@ class PegawaiController {
         }
     }
 
+    public static function jadwalPosPelayanan($pdo) {
+        self::checkRole();
+
+        $jadwalList = [];
+        try {
+            $jadwalList = AdminDocument::getByJenis($pdo, 'Jadwal Pos Pelayanan');
+        } catch (Exception $e) {
+            $jadwalList = [];
+        }
+
+        require_once __DIR__ . '/../../views/dashboard/pegawai_jadwal.php';
+    }
+
+    public static function downloadJadwal($pdo) {
+        self::checkRole();
+
+        $id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+        if ($id <= 0) {
+            header("Location: " . BASE_URL . "/pegawai-jadwal");
+            exit;
+        }
+
+        $doc = null;
+        if (method_exists('AdminDocument', 'getById')) {
+            $doc = AdminDocument::getById($pdo, $id);
+        } else {
+            $stmt = $pdo->prepare("SELECT * FROM admin_documents WHERE id_doc = ? LIMIT 1");
+            $stmt->execute([$id]);
+            $doc = $stmt->fetch(PDO::FETCH_OBJ);
+        }
+
+        if (!$doc || ($doc->jenis_dokumen ?? '') !== 'Jadwal Pos Pelayanan') {
+            header("Location: " . BASE_URL . "/pegawai-jadwal");
+            exit;
+        }
+
+        $filePath = __DIR__ . '/../../public/uploads/admin_docs/' . $doc->nama_file_sistem;
+        if (!file_exists($filePath)) {
+            header("Location: " . BASE_URL . "/pegawai-jadwal");
+            exit;
+        }
+
+        $downloadName = $doc->nama_file_asli ?: 'Jadwal_Pos_Pelayanan.pdf';
+        $ext = strtolower(pathinfo($downloadName, PATHINFO_EXTENSION));
+        $mimeTypes = [
+            'pdf'  => 'application/pdf',
+            'doc'  => 'application/msword',
+            'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xls'  => 'application/vnd.ms-excel',
+            'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'png'  => 'image/png',
+            'jpg'  => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+        ];
+        $contentType = $mimeTypes[$ext] ?? 'application/octet-stream';
+
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+
+        header('Content-Description: File Transfer');
+        header('Content-Type: ' . $contentType);
+        header('Content-Disposition: attachment; filename="' . basename($downloadName) . '"');
+        header('Expires: 0');
+        header('Cache-Control: must-revalidate');
+        header('Pragma: public');
+        header('Content-Length: ' . filesize($filePath));
+        readfile($filePath);
+        exit;
+    }
+
     public static function kirimNotifikasiUploadTelegram($pdo, $id_report) {
         $token_bot = "8765140180:AAHqWYwxxl9CU7aE1bmprBhwxK0U0mOe_5g";
         $admin_chat_id = "7279608699"; 
@@ -165,13 +237,13 @@ class PegawaiController {
             $kategori     = $data->kategori_laporan;
             $sub_kategori = $data->sub_kategori ?: '-';
             $wilayah      = $data->nama_wilayah ?: 'Kantor Induk';
-            $nama_kapal   = !empty($data->nama_kapal) ? "\n🚢 *Kapal:* " . $data->nama_kapal : "";
+            $nama_kapal   = !empty($data->nama_kapal) ? "\n圓 *Kapal:* " . $data->nama_kapal : "";
 
-            $pesan = "🔔 *LAPORAN PEMERIKSAAN BARU!* 🔔\n\n" .
-                     "👤 *Pegawai:* " . $nama_pegawai . "\n" .
-                     "📂 *Kategori:* " . $kategori . "\n" .
-                     "📍 *Jenis/Sub:* " . $sub_kategori . "\n" .
-                     "🏢 *Wilayah Kerja:* " . $wilayah . 
+            $pesan = "粕 *LAPORAN PEMERIKSAAN BARU!* 粕\n\n" .
+                     "側 *Pegawai:* " . $nama_pegawai . "\n" .
+                     "唐 *Kategori:* " . $kategori . "\n" .
+                     "桃 *Jenis/Sub:* " . $sub_kategori . "\n" .
+                     "召 *Wilayah Kerja:* " . $wilayah . 
                      $nama_kapal . "\n\n" .
                      "_Silakan buka dashboard admin SILANGKAR untuk memeriksa berkas._";
 

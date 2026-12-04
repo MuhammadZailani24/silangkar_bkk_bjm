@@ -6,9 +6,36 @@ if (session_status() === PHP_SESSION_NONE) {
 /** @var object $report */
 /** @var array $files */
 
-// Cek apakah laporan ini milik user yang sedang login
+// Cek apakah laporan ini milik user yang sedang login atau ikut dibantu oleh user yang sedang login
 $current_user_id = $_SESSION['id_user'] ?? 0;
-$isMine = (isset($report->id_user) && $report->id_user == $current_user_id);
+$current_user_name = trim((string)($_SESSION['nama_lengkap'] ?? ''));
+
+$isMine = (isset($report->id_user) && (int)$report->id_user === (int)$current_user_id);
+if (!$isMine && $current_user_name !== '') {
+    $pembantuRaw = trim((string)($report->petugas_pembantu ?? ''));
+    if ($pembantuRaw !== '') {
+        foreach (explode(',', $pembantuRaw) as $p) {
+            if (strcasecmp(trim($p), $current_user_name) === 0) {
+                $isMine = true;
+                break;
+            }
+        }
+    }
+}
+if (!$isMine && $current_user_name !== '') {
+    $daftarRaw = trim((string)($report->daftar_petugas ?? ''));
+    if ($daftarRaw !== '') {
+        foreach (explode(',', $daftarRaw) as $p) {
+            if (strcasecmp(trim($p), $current_user_name) === 0) {
+                $isMine = true;
+                break;
+            }
+        }
+    }
+}
+
+$pembuatAwal = $report->nama_pembuat_awal ?? ($report->nama_lengkap ?? '-');
+$petugasPembantu = trim((string)($report->petugas_pembantu ?? ''));
 
 // ==============================================================
 // LOGIKA MEMBANGUN URL KEMBALI KE FOLDER PEGAWAI YANG TEPAT
@@ -32,7 +59,7 @@ $d = date('d-m-Y', $timestamp);
 $sub_kat = !empty($report->sub_kategori) ? $report->sub_kategori : 'Lainnya';
 $p_name = $report->nama_lengkap ?? '-';
 $kategori = $report->kategori_laporan ?? 'COP';
-$wilker = !empty($report->nama_wilayah) ? $report->nama_wilayah : 'Kantor Induk'; // PARAMETER WILKER YANG DITAMBAHKAN AGAR TIDAK KELUAR
+$wilker = !empty($report->nama_wilayah) ? $report->nama_wilayah : 'Kantor Induk';
 
 // Susun URL-nya sesuai parameter di Controller yang baru
 $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori) . "&sub=" . urlencode($sub_kat) . "&wilker=" . urlencode($wilker) . "&tahun=" . $y . "&bulan=" . urlencode($m_name) . "&tanggal=" . urlencode($d) . "&pegawai=" . urlencode($p_name);
@@ -42,7 +69,7 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"> <!-- Meta Viewport Added -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Detail Laporan & Berkas - SILANGKAR</title>
     <link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/img/ikon_web.jpeg">
     <style>
@@ -372,7 +399,8 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
         .card h3 { color: var(--g-900); margin-top: 0; margin-bottom: 16px; font-size: 17px; font-weight: 800; letter-spacing: -0.01em; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
 
         .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; font-size: 14px; color: #334155; }
-        .info-grid p { margin: 0; padding: 12px 16px; background: var(--g-50); border: 1px solid var(--line); border-radius: 14px; line-height: 1.5; }
+        .info-grid p { margin: 0 0 10px 0; padding: 12px 16px; background: var(--g-50); border: 1px solid var(--line); border-radius: 14px; line-height: 1.5; }
+        .info-grid p:last-child { margin-bottom: 0; }
         .info-grid strong { color: var(--g-800); }
 
         /* Tabel berkas */
@@ -422,7 +450,7 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
             min-width: 200px;
             background: #f8fafc;
             color: #334155;
-            transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+            transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
         }
         .form-control:hover { border-color: #94a3b8; }
         .form-control:focus { background: #ffffff; border-color: #10b981; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18); }
@@ -570,10 +598,8 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
 </head>
 <body>
 
-    <!-- Overlay Melayang Untuk Layar Mobile -->
     <div class="sidebar-overlay" id="sidebar-overlay" onclick="toggleSidebar()"></div>
 
-    <!-- Sidebar Pegawai -->
     <div class="sidebar" id="sidebar">
         <div>
             <div class="sidebar-header">
@@ -616,24 +642,21 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
         </div>
     </div>
 
-    <!-- Main Content -->
     <div class="main-content">
         <div class="top-header-flex">
             <div class="top-header-left">
-                <!-- Tombol Menu Mobile Khusus HP -->
                 <button class="mobile-toggle-btn" onclick="toggleSidebar()">☰ Menu</button>
                 <div class="top-header">
                     <h1>Detail Laporan: <?= htmlspecialchars($report->kategori_laporan ?? '-') ?></h1>
                     <p>Kelola, tinjau, atau unggah ulang berkas dokumen laporan Anda di sini.</p>
                 </div>
             </div>
-            <!-- TOMBOL DARK MODE -->
             <button onclick="toggleDarkMode()" id="darkModeBtn" class="btn-dark-mode">🌙 Mode Gelap</button>
         </div>
 
         <?php if(!$isMine): ?>
             <div class="readonly-banner">
-                🔒 <strong>Mode Hanya Lihat (Read-Only):</strong> Laporan ini diunggah oleh <strong><?= htmlspecialchars($report->nama_lengkap ?? 'Rekan Kerja') ?></strong>. Anda dapat melihat dan meninjau berkas, namun Anda tidak memiliki hak akses untuk menghapus, mengunggah, atau mengubah laporan ini.
+                🔒 <strong>Mode Hanya Lihat (Read-Only):</strong> Laporan ini diunggah oleh <strong><?= htmlspecialchars($pembuatAwal) ?></strong>. Anda dapat melihat dan meninjau berkas, namun Anda tidak memiliki hak akses untuk menghapus, mengunggah, atau mengubah laporan ini.
             </div>
         <?php endif; ?>
 
@@ -650,7 +673,10 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
             <div class="info-grid">
                 <div>
                     <p><strong>Wilayah Kerja:</strong> <?= htmlspecialchars($report->nama_wilayah ?? '-') ?></p>
-                    <p><strong>Pegawai Pengunggah:</strong> <?= htmlspecialchars($report->nama_lengkap ?? '-') ?></p>
+                    <p><strong>Pegawai Pengunggah:</strong> <?= htmlspecialchars($pembuatAwal) ?></p>
+                    <?php if($petugasPembantu !== ''): ?>
+                        <p><strong>Dibantu oleh:</strong> <?= htmlspecialchars($petugasPembantu) ?></p>
+                    <?php endif; ?>
                 </div>
                 <div>
                     <p><strong>Waktu Pemeriksaan:</strong> <?= htmlspecialchars($report->tanggal_pemeriksaan ?? '-') ?> (<?= htmlspecialchars($report->jam_pemeriksaan ?? '-') ?>)</p>
@@ -683,7 +709,6 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
                                     <div class="action-group">
                                         <a href="<?= BASE_URL ?>/uploads/reports/<?= htmlspecialchars($f->nama_file_sistem) ?>" target="_blank" class="btn btn-view">Lihat Berkas</a>
                                         
-                                        <!-- TOMBOL DOWNLOAD DAN HAPUS FILE HANYA MUNCUL JIKA MILIK SENDIRI -->
                                         <?php if ($isMine): ?>
                                             <a href="<?= BASE_URL ?>/uploads/reports/<?= htmlspecialchars($f->nama_file_sistem) ?>" download="<?= htmlspecialchars($f->nama_file_asli) ?>" class="btn btn-download">Download</a>
                                             <a href="<?= BASE_URL ?>/delete-file-pegawai?id_file=<?= $f->id_file ?>&id_report=<?= $report->id_report ?>" class="btn btn-delete-file" onclick="return confirm('Yakin ingin menghapus berkas ini?')">Hapus</a>
@@ -737,12 +762,10 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
         <!-- KELOMPOK TOMBOL NAVIGASI BAWAH -->
         <div class="bottom-actions">
             <div class="bottom-actions-left">
-                <!-- TOMBOL KEMBALI KE FOLDER PEGAWAI TEPAT (Baru) -->
                 <a href="<?= $backToFolderUrl ?>" class="btn-back-folder">
-                    &larr; Kembali ke Folder <?= htmlspecialchars($report->nama_lengkap ?? 'Pegawai') ?>
+                    &larr; Kembali ke Folder <?= htmlspecialchars($pembuatAwal) ?>
                 </a>
                 
-                <!-- TOMBOL RESET KE AWAL KATEGORI (Lama) -->
                 <a href="<?= BASE_URL ?>/pegawai-history?kategori=<?= urlencode($report->kategori_laporan) ?>" class="back-link">
                     Kembali ke Menu Awal Kategori
                 </a>
@@ -762,7 +785,6 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
             const overlay = document.getElementById('sidebar-overlay');
             const toggleBtn = document.getElementById('desktop-toggle-btn');
             
-            // Logika responsif: Cek apakah layar berukuran Mobile (< 768px)
             if (window.innerWidth <= 768) {
                 sidebar.classList.toggle('mobile-open');
                 overlay.classList.toggle('show');
@@ -786,7 +808,6 @@ $backToFolderUrl = BASE_URL . "/pegawai-history?kategori=" . urlencode($kategori
         setInterval(updateClock, 1000);
         updateClock();
 
-        // Dark Mode Logic (Sinkron Global via localStorage)
         function toggleDarkMode() {
             document.body.classList.toggle('dark-mode');
             const isDark = document.body.classList.contains('dark-mode');

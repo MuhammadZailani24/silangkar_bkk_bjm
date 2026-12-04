@@ -49,15 +49,10 @@ $id_draft = $_GET['id_draft'] ?? '';
 $draft_data = null;
 $uploaded_files = [];
 
-// Jika ini adalah draft yang dilanjutkan
+// Jika ini adalah draft yang dilanjutkan (tanpa menimpa id_user pembuat pertama)
 if (!empty($id_draft)) {
     $draft_data = Report::getById($pdo, $id_draft);
     if ($draft_data) {
-        if (isset($_SESSION['id_user']) && strtolower($_SESSION['role'] ?? '') === 'pegawai') {
-            $pdo->prepare("UPDATE reports_master SET id_user = ? WHERE id_report = ?")->execute([$_SESSION['id_user'], $id_draft]);
-            $draft_data = Report::getById($pdo, $id_draft); 
-        }
-
         $kategori = $draft_data->kategori_laporan;
         $sub = $draft_data->sub_kategori;
         $existing_files = Report::getFilesByReportId($pdo, $id_draft);

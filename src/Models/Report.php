@@ -349,18 +349,24 @@ class Report {
     }
 
     // Count and fetch only the requested page. Never load hundreds of draft cards on the home page.
-    public static function getDraftPageByWilayah($pdo, int $idWilayah, string $keyword = '', int $page = 1, int $perPage = 12): array {
+    public static function getDraftPageByWilayah($pdo, int $idWilayah, string $keyword = '', int $page = 1, int $perPage = 12, ?int $selectedDraftId = null): array {
         $perPage = max(1, min(50, $perPage));
         if ($idWilayah <= 0) return ['items'=>[], 'total'=>0, 'page'=>1, 'pages'=>1, 'per_page'=>$perPage];
         self::ensureContributorsColumn($pdo);
         $where = "rm.id_wilayah = ? AND rm.status = 'draft'";
         $params = [$idWilayah];
+        if ($selectedDraftId !== null) {
+            $where .= ' AND rm.id_report = ?';
+            $params[] = $selectedDraftId;
+        }
         if ($keyword !== '') {
             // Treat percent/underscore as ordinary characters; prepared statements protect the query.
             $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $keyword) . '%';
             $fields = ["rm.nama_kapal", "rm.kategori_laporan", "rm.sub_kategori", "u.nama_lengkap", "rm.petugas_pembantu",
                 "CAST(rm.tanggal_pemeriksaan AS CHAR)", "DATE_FORMAT(rm.tanggal_pemeriksaan, '%d-%m-%Y')",
-                "CAST(rm.waktu_upload AS CHAR)", "CASE rm.sub_kategori WHEN 'Dalam Kota' THEN 'NON RPL' WHEN 'Luar Kota' THEN 'RPL' ELSE 'Khusus' END"];
+                "CAST(rm.waktu_upload AS CHAR)", "CASE rm.sub_kategori WHEN 'Dalam Kota' THEN 'NON RPL' WHEN 'Luar Kota' THEN 'RPL' ELSE 'Khusus' END",
+                "CONCAT(rm.kategori_laporan, ' ', CASE rm.sub_kategori WHEN 'Dalam Kota' THEN 'NON RPL' WHEN 'Luar Kota' THEN 'RPL' ELSE '' END)",
+                "CONCAT(rm.kategori_laporan, ' — ', CASE rm.sub_kategori WHEN 'Dalam Kota' THEN 'NON RPL' WHEN 'Luar Kota' THEN 'RPL' ELSE '' END)"];
             $conditions = [];
             foreach ($fields as $field) { $conditions[] = "$field LIKE ? ESCAPE '!'"; $params[] = $pattern; }
             $conditions[] = "EXISTS (SELECT 1 FROM report_contributors c LEFT JOIN users cu ON cu.id_user=c.id_user

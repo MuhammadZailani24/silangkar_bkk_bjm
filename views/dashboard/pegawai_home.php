@@ -14,6 +14,7 @@ if (!$isDraftPage && isset($pdo) && isset($_SESSION['id_user'])) {
     $notifications = $stmtNotif->fetchAll();
 }
 
+$selectedDraftId = $selectedDraftId ?? null;
 $wilayah_drafts = $draftData['items'];
 $draftTotal = $draftData['total'];
 $draftPage = $draftData['page'];
@@ -539,6 +540,31 @@ $h = static function ($value): string { return htmlspecialchars((string)$value, 
         .draft-search button { border:1px solid #b45309; background:#b45309; color:white; font-family:inherit; }
         .draft-secondary, .draft-pagination a { background:white; color:#92400e; border:1px solid #e7c47a; }
         .draft-secondary:hover, .draft-pagination a:hover { background:#fef3c7; }
+
+        .draft-search [hidden], .draft-live-status[hidden], #draft-selection-notice[hidden] { display:none; }
+        .draft-live-status { margin:0 0 12px; font-size:13px; color:#854d0e; }
+        .draft-live-status.is-error { color:#b91c1c; }
+        body.dark-mode .draft-live-status { color:#fde68a; }
+        body.dark-mode .draft-live-status.is-error { color:#fca5a5; }
+        .draft-activity-box { --draft-row-height:64px; max-height:calc(5 * var(--draft-row-height) + 2px); box-sizing:border-box; overflow-y:auto; overflow-x:hidden; overscroll-behavior-y:contain; scrollbar-gutter:stable; background:#fff; border:1px solid #e7c47a; border-radius:12px; }
+        .draft-activity-row { display:flex; align-items:center; gap:12px; height:var(--draft-row-height); min-height:var(--draft-row-height); box-sizing:border-box; padding:8px 14px; border-bottom:1px solid #f0e4cd; text-decoration:none; color:#263548; }
+        .draft-activity-row:last-child { border-bottom-color:transparent; }
+        .draft-activity-row:hover, .draft-activity-row:focus-visible { background:#fff5db; color:#92400e; }
+        .draft-activity-row:focus-visible { outline:2px solid #b45309; outline-offset:-2px; }
+        .draft-activity-copy { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
+        .draft-activity-title,.draft-activity-detail { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .draft-activity-title { font-size:14px; line-height:19px; font-weight:700; }
+        .draft-activity-detail { font-size:12px; line-height:17px; color:#64748b; }
+        .draft-activity-arrow { color:#b45309; font-weight:700; flex-shrink:0; }
+        .draft-activity-more { font:inherit; cursor:pointer; }
+        .draft-activity-more[hidden] { display:none; }
+        .draft-activity-more:disabled { opacity:.6; cursor:wait; }
+        body.dark-mode .draft-activity-box { background:#1e293b; border-color:#80643a; }
+        body.dark-mode .draft-activity-row { color:#f1f5f9; border-bottom-color:#334155; }
+        body.dark-mode .draft-activity-row:hover, body.dark-mode .draft-activity-row:focus-visible { background:#3c3528; color:#fde68a; }
+        body.dark-mode .draft-activity-detail { color:#aebdd0; }
+        body.dark-mode .draft-activity-arrow { color:#fcd34d; }
+        @media(max-width:600px) { .draft-activity-row { padding:8px 10px; gap:8px; } .draft-activity-title { font-size:13px; } }
         .draft-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:14px; }
         .draft-card-item { min-width:0; overflow-wrap:anywhere; }
         .draft-list-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-top:16px; color:#854d0e; font-size:12px; }
@@ -646,68 +672,28 @@ $h = static function ($value): string { return htmlspecialchars((string)$value, 
         <section class="draft-panel" aria-labelledby="draft-heading">
             <div class="draft-panel-head">
                 <div>
-                    <h3 id="draft-heading">📝 <?= $isDraftPage ? 'Seluruh Draft Wilayah Kerja' : 'Draft Terbaru Wilayah Kerja' ?></h3>
-                    <p><?= $isDraftPage ? 'Cari dan lanjutkan draft di wilayah kerja Anda.' : 'Tiga draft terakhir disimpan. Semua draft lainnya tetap tersedia.' ?></p>
+                    <h3 id="draft-heading">📝 <?= $isDraftPage ? 'Seluruh Draft Wilayah Kerja' : 'Aktivitas Draft Terbaru' ?></h3>
+                    <p><?= $isDraftPage ? 'Ketik nama kapal, kategori, petugas, atau tanggal. Hasil muncul otomatis.' : 'Klik aktivitas untuk membuka draft. Ketik untuk mencari, atau gulir untuk melihat draft lainnya.' ?></p>
                 </div>
-                <span class="draft-count"><?= number_format($draftTotal, 0, ',', '.') ?> <?= $draftKeyword !== '' ? 'hasil' : 'draft' ?></span>
+                <span class="draft-count" id="draft-live-count"><?= number_format($draftTotal, 0, ',', '.') ?> <?= $draftKeyword !== '' ? 'hasil' : 'draft' ?></span>
             </div>
-            <form class="draft-search" action="<?= $h(BASE_URL . '/pegawai-draft') ?>" method="get" role="search">
+            <form class="draft-search" id="draft-search-form" action="<?= $h(BASE_URL . ($isDraftPage ? '/pegawai-draft' : '/dashboard-pegawai')) ?>" method="get" role="search">
                 <label class="draft-sr-only" for="draft-q">Cari draft laporan</label>
-                <input type="search" id="draft-q" name="q" maxlength="120" value="<?= $h($draftKeyword) ?>" placeholder="Cari kapal, kategori, petugas, atau tanggal...">
+                <input type="search" id="draft-q" name="q" maxlength="120" value="<?= $h($draftKeyword) ?>" autocomplete="off" placeholder="Ketik untuk mencari draft...">
                 <button type="submit">🔍 Cari Draft</button>
-                <?php if ($isDraftPage && $draftKeyword !== ''): ?><a class="draft-secondary" href="<?= $h(BASE_URL . '/pegawai-draft') ?>">Reset</a><?php endif; ?>
+                <a id="draft-search-reset" class="draft-secondary" href="<?= $h(BASE_URL . ($isDraftPage ? '/pegawai-draft' : '/dashboard-pegawai')) ?>"<?= $draftKeyword === '' && $selectedDraftId === null ? ' hidden' : '' ?>>Reset</a>
                 <?php if (!$isDraftPage): ?><a class="draft-secondary" href="<?= $h(BASE_URL . '/pegawai-draft') ?>">Lihat Semua Draft →</a><?php endif; ?>
             </form>
-            <?php if (empty($wilayah_drafts)): ?>
-                <div class="draft-empty"><?= $draftKeyword !== '' ? 'Tidak ada draft yang cocok. Coba kata kunci lain.' : 'Belum ada draft laporan di wilayah kerja Anda.' ?></div>
-            <?php else: ?>
-            <div class="draft-grid">
-                <?php foreach($wilayah_drafts as $draft): ?>
-                <div class="draft-card-item" style="background: white; border: 1px solid #fde68a; padding: 18px; border-radius: 8px; position: relative;">
-                    <span style="background: #fef3c7; color: #d97706; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: bold;"><?= $h($draft->kategori_laporan) ?> - <?= $h($draft->sub_kategori ?? '-') ?></span>
-                    
-                    <h4 style="margin: 12px 0 5px 0; color: #1e293b; font-size: 16px;"><?= $h($draft->nama_kapal ?: '(Nama Kapal Belum Diisi)') ?></h4>
-                    
-                    <div style="font-size: 12px; color: #64748b; margin-bottom: 15px; background: #f8fafc; padding: 8px; border-radius: 6px; border: 1px dashed #cbd5e1;">
-                        <span style="display:block; margin-bottom: 4px;">👤 <strong>Dibuat oleh:</strong> <?= $h($draft->nama_pembuat_awal ?? $draft->nama_pembuat) ?> 
-                        <?php if(strtolower($draft->role) === 'admin'): ?><span style="background: #ef4444; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; margin-left: 5px;">Admin</span><?php endif; ?>
-                        </span>
-                        <?php if (!empty($draft->petugas_pembantu)): ?>
-                        <span style="display:block; margin-bottom: 4px;">🤝 <strong>Dibantu oleh:</strong> <?= $h($draft->petugas_pembantu) ?></span>
-                        <?php endif; ?>
-                        <span style="display:block; margin-bottom: 4px;">📅 Tanggal Pemeriksaan: <?= $h($draft->tanggal_pemeriksaan ?? '-') ?></span>
-                        <span style="display:block;">⏰ Terakhir Simpan: <?= $h($draft->waktu_upload) ?></span>
-                    </div>
-                    
-                    <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                        <a href="<?= BASE_URL ?>/form-input?id_draft=<?= $draft->id_report ?>" style="background: #f59e0b; color: white; text-decoration: none; padding: 8px 15px; border-radius: 6px; font-size: 13px; font-weight: bold; display: inline-block; text-align: center; flex: 1;">Lanjutkan ➔</a>
-                        
-                        <!-- TOMBOL HAPUS HANYA MUNCUL JIKA PEMBUATNYA ADALAH PEGAWAI YANG LOGIN (BUKAN ADMIN & BUKAN PEGAWAI LAIN) -->
-                        <?php if (strtolower($draft->role) !== 'admin' && $draft->id_user == $_SESSION['id_user']): ?>
-                            <a data-post-action="1" href="<?= BASE_URL ?>/delete-report-pegawai?id=<?= $draft->id_report ?>" onclick="return confirm('Yakin ingin membuang draft ini? Seluruh file di dalamnya akan ikut terhapus permanen.');" style="background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; text-decoration: none; padding: 8px 15px; border-radius: 6px; font-size: 13px; font-weight: bold; display: inline-block; text-align: center;">🗑️ Hapus</a>
-                        <?php endif; ?>
-                    </div>
+            <?php if ($isDraftPage): ?>
+                <div id="draft-selection-notice" class="draft-list-footer" style="margin:0 0 12px"<?= $selectedDraftId === null ? ' hidden' : '' ?>>
+                    <span>Menampilkan draft yang dipilih dari beranda. Ketik kata kunci untuk mencari draft lain.</span>
+                    <a class="draft-secondary" href="<?= $h(BASE_URL . '/pegawai-draft') ?>">Lihat Semua Draft →</a>
                 </div>
-                <?php endforeach; ?>
-            </div>
-            <div class="draft-list-footer">
-                <span>Menampilkan <?= ($draftPage - 1) * $draftPerPage + 1 ?>–<?= ($draftPage - 1) * $draftPerPage + count($wilayah_drafts) ?> dari <?= number_format($draftTotal, 0, ',', '.') ?> draft</span>
-                <?php if (!$isDraftPage && $draftTotal > count($wilayah_drafts)): ?>
-                    <a class="draft-secondary" href="<?= $h(BASE_URL . '/pegawai-draft') ?>">Lihat <?= number_format($draftTotal, 0, ',', '.') ?> draft →</a>
-                <?php elseif ($isDraftPage && $draftPages > 1): ?>
-                    <nav class="draft-pagination" aria-label="Halaman draft">
-                        <?php if ($draftPage > 1): ?><a href="<?= $h($draftUrl($draftPage - 1)) ?>">← Sebelumnya</a><?php endif; ?>
-                        <?php $pageNumbers = array_unique(array_merge([1], range(max(1,$draftPage-1),min($draftPages,$draftPage+1)),[$draftPages])); sort($pageNumbers); $previous=0; ?>
-                        <?php foreach ($pageNumbers as $number): ?>
-                            <?php if ($previous && $number > $previous + 1): ?><span>…</span><?php endif; ?>
-                            <?php if ($number === $draftPage): ?><span class="draft-current" aria-current="page"><?= $number ?></span><?php else: ?><a href="<?= $h($draftUrl($number)) ?>"><?= $number ?></a><?php endif; ?>
-                            <?php $previous = $number; ?>
-                        <?php endforeach; ?>
-                        <?php if ($draftPage < $draftPages): ?><a href="<?= $h($draftUrl($draftPage + 1)) ?>">Berikutnya →</a><?php endif; ?>
-                    </nav>
-                <?php endif; ?>
-            </div>
             <?php endif; ?>
+            <p id="draft-live-status" class="draft-live-status" role="status" aria-live="polite">Ketik untuk mencari draft secara otomatis.</p>
+            <div id="draft-live-results" aria-busy="false" data-page="<?= $draftPage ?>" data-total="<?= $draftTotal ?>" data-has-more="<?= $draftPage < $draftPages ? '1' : '0' ?>">
+                <?php require __DIR__ . '/pegawai_draft_results.php'; ?>
+            </div>
             <?php if ($isDraftPage): ?><a class="draft-back" href="<?= $h(BASE_URL . '/dashboard-pegawai') ?>">← Kembali ke beranda</a><?php endif; ?>
         </section>
 
@@ -802,6 +788,212 @@ document.addEventListener('click', function(event) {
     token.value = <?= json_encode(csrf_token()) ?>;
     form.appendChild(token); document.body.appendChild(form); form.submit();
 });
+</script>
+<script>
+(function () {
+    'use strict';
+    const form = document.getElementById('draft-search-form');
+    const input = document.getElementById('draft-q');
+    const reset = document.getElementById('draft-search-reset');
+    const results = document.getElementById('draft-live-results');
+    const count = document.getElementById('draft-live-count');
+    const status = document.getElementById('draft-live-status');
+    const selectedNotice = document.getElementById('draft-selection-notice');
+    if (!form || !input || !reset || !results || !count || !status || !window.fetch || !window.URL) return;
+
+    const isList = <?= $isDraftPage ? 'true' : 'false' ?>;
+    const route = isList ? 'pegawai-draft' : 'dashboard-pegawai';
+    let timer, controller, activityController, generation = 0, activityBusy = false, failed = false;
+    let activeKeyword = input.value.trim();
+    status.textContent = 'Live Search aktif — hasil muncul saat Anda mengetik.';
+    form.dataset.liveSearch = 'v2';
+
+    // Use the URL actually loaded in the browser, not a configured host that may differ behind a NAS proxy.
+    function resultUrl(keyword, page) {
+        const url = new URL(window.location.href);
+        ['q','page','fragment','id_draft','_'].forEach(key => url.searchParams.delete(key));
+        if (keyword) url.searchParams.set('q', keyword);
+        if (page > 1) url.searchParams.set('page', String(page));
+        return url;
+    }
+    function directUrl(keyword, page) {
+        const url = resultUrl(keyword, page);
+        const path = url.pathname.replace(/\/+$/, '');
+        if (path.endsWith('/' + route)) url.pathname = path.slice(0, -route.length) + 'index.php';
+        else if (!path.endsWith('/index.php')) return null;
+        url.searchParams.set('url', route);
+        return url;
+    }
+    function announce(message, error = false) {
+        status.textContent = message; status.classList.toggle('is-error', error);
+    }
+    function busy(value) { results.setAttribute('aria-busy', String(value)); }
+    function cancelled(signal) { return signal && signal.aborted; }
+    function makeController() { return window.AbortController ? new AbortController() : null; }
+
+    async function fetchResult(url, fragment, signal) {
+        if (fragment) url.searchParams.set('fragment', '1');
+        const response = await fetch(url.toString(), {
+            credentials:'same-origin', cache:'no-store',
+            headers:{'Accept': fragment ? 'application/json, text/html' : 'text/html', 'X-Requested-With':'XMLHttpRequest'},
+            ...(signal ? {signal} : {})
+        });
+        if (response.status === 401 || response.status === 403) throw new Error('session');
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const raw = await response.text();
+        if (cancelled(signal)) throw new Error('aborted');
+        // Normal JSON response, or the actual rendered results if a proxy drops the fragment argument.
+        try {
+            const data = JSON.parse(raw.replace(/^\uFEFF/, ''));
+            if (typeof data.html === 'string' && typeof data.count_label === 'string' &&
+                typeof data.keyword === 'string' && Number.isInteger(data.page) && Number.isInteger(data.total)) return data;
+        } catch (_) {}
+        const doc = new DOMParser().parseFromString(raw, 'text/html');
+        const box = doc.getElementById('draft-live-results');
+        const label = doc.getElementById('draft-live-count');
+        const field = doc.getElementById('draft-q');
+        if (box && label && field) {
+            const total = Number(box.dataset.total), page = Number(box.dataset.page);
+            if (Number.isInteger(total) && Number.isInteger(page)) {
+                return {html:box.innerHTML, count_label:label.textContent.trim(), keyword:field.value.trim(),
+                    page, total, has_more:box.dataset.hasMore === '1'};
+            }
+        }
+        if (response.redirected && doc.querySelector('input[name="password"]')) throw new Error('session');
+        throw new Error('response');
+    }
+
+    async function request(keyword, page, signal) {
+        const urls = [[resultUrl(keyword,page),true]];
+        const direct = directUrl(keyword,page);
+        if (direct && direct.pathname !== urls[0][0].pathname) urls.push([direct,true]);
+        // The ordinary page is a final fallback; no navigation or loss of input focus is required.
+        urls.push([resultUrl(keyword,page),false]);
+        let error;
+        for (const [url, fragment] of urls) {
+            if (cancelled(signal)) throw new Error('aborted');
+            try {
+                const data = await fetchResult(url, fragment, signal);
+                if (data.keyword !== keyword) throw new Error('response');
+                return data;
+            } catch (e) {
+                if (cancelled(signal) || e.message === 'session') throw e;
+                error = e;
+            }
+        }
+        throw error || new Error('response');
+    }
+
+    function initActivity() {
+        const box = results.querySelector('#draft-activity-box');
+        const more = results.querySelector('#draft-activity-more');
+        const note = results.querySelector('#draft-activity-status');
+        if (!box || !note || !more) return;
+        let page = Number(box.dataset.page) || 1;
+        let hasMore = box.dataset.hasMore === '1';
+        let scrollError = false;
+        const seen = new Set(Array.from(box.querySelectorAll('[data-draft-id]'), a => a.dataset.draftId));
+        more.hidden = !hasMore;
+        async function loadMore() {
+            if (!hasMore || activityBusy || results.getAttribute('aria-busy') === 'true') return;
+            const id = generation, next = page + 1;
+            activityBusy = true; scrollError = false; more.disabled = true;
+            note.textContent = 'Memuat aktivitas lainnya…';
+            activityController = makeController();
+            const signal = activityController && activityController.signal;
+            try {
+                const data = await request(activeKeyword, next, signal);
+                if (id !== generation || !box.isConnected) return;
+                if (data.page === next) {
+                    const template = document.createElement('template');
+                    template.innerHTML = data.html;
+                    template.content.querySelectorAll('.draft-activity-row[data-draft-id]').forEach(row => {
+                        if (!seen.has(row.dataset.draftId)) { seen.add(row.dataset.draftId); box.appendChild(row); }
+                    });
+                    page = next;
+                }
+                hasMore = data.page === next && data.has_more === true;
+                more.hidden = !hasMore;
+                note.textContent = hasMore ? 'Gulir untuk melihat aktivitas lainnya.' : 'Semua aktivitas yang tersedia telah dimuat.';
+            } catch (e) {
+                if (id !== generation || cancelled(signal)) return;
+                scrollError = true;
+                note.textContent = 'Gagal memuat. Klik Muat lebih banyak untuk mencoba lagi.';
+            } finally {
+                if (id === generation) { activityBusy = false; activityController = null; more.disabled = false; }
+            }
+        }
+        more.addEventListener('click', loadMore);
+        box.addEventListener('scroll', () => {
+            if (!scrollError && box.scrollHeight - box.scrollTop - box.clientHeight <= 64) loadMore();
+        }, {passive:true});
+    }
+
+    function cancelPending() {
+        clearTimeout(timer);
+        if (controller) controller.abort();
+        if (activityController) activityController.abort();
+        // A cancelled load-more request may have disabled the old button.
+        const more = results.querySelector('#draft-activity-more');
+        if (more) more.disabled = false;
+        controller = activityController = null; activityBusy = false;
+        return ++generation;
+    }
+    async function search(keyword, page, id) {
+        if (id !== generation) return;
+        controller = makeController();
+        const signal = controller && controller.signal;
+        try {
+            const data = await request(keyword, page, signal);
+            if (id !== generation || cancelled(signal)) return;
+            results.innerHTML = data.html;
+            results.dataset.total = String(data.total);
+            results.dataset.page = String(data.page);
+            results.dataset.hasMore = data.has_more ? '1' : '0';
+            count.textContent = data.count_label;
+            activeKeyword = data.keyword; failed = false;
+            if (selectedNotice) selectedNotice.hidden = true;
+            announce(data.total ? data.count_label + ' ditemukan.' : 'Tidak ada draft yang cocok.');
+            try { window.history.replaceState(null, '', resultUrl(data.keyword, isList ? data.page : 1)); } catch (_) {}
+            initActivity();
+        } catch (e) {
+            if (id !== generation || cancelled(signal)) return;
+            failed = true;
+            announce(e.message === 'session' ? 'Sesi login berakhir. Muat ulang halaman untuk masuk kembali.'
+                : 'Live Search belum dapat memuat. Klik Cari Draft untuk pencarian biasa.', true);
+        } finally {
+            if (id === generation) { controller = null; busy(false); }
+        }
+    }
+    function schedule(immediate = false, page = 1) {
+        const id = cancelPending();
+        const keyword = input.value.trim();
+        reset.hidden = !keyword; failed = false;
+        busy(true); announce('Mencari draft…');
+        if (immediate) search(keyword,page,id);
+        else timer = setTimeout(() => search(keyword,page,id), 200);
+    }
+    input.addEventListener('input', e => { if (!e.isComposing) schedule(); });
+    input.addEventListener('compositionend', () => schedule());
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (failed) { window.location.assign(resultUrl(input.value.trim(),1)); return; }
+        schedule(true);
+    });
+    reset.addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); input.value = ''; input.focus(); schedule(true);
+    });
+    results.addEventListener('click', event => {
+        const link = event.target.closest('.draft-pagination a');
+        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const params = new URL(link.href, window.location.href).searchParams;
+        if ((params.get('q') || '') !== input.value.trim()) { schedule(true); return; }
+        schedule(true, Number(params.get('page')) || 1);
+    });
+    initActivity();
+})();
 </script>
 </body>
 </html>

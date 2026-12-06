@@ -123,7 +123,8 @@ class ReportController {
             catch (Throwable $e) { error_log('[SILANGKAR] Notifikasi Telegram gagal'); }
         }
         $_SESSION['success'] = $status === 'draft' ? 'Folder berhasil disimpan ke Draft Wilayah Kerja Anda!' : 'Laporan berhasil diunggah!';
-        header('Location: ' . BASE_URL . '/dashboard-pegawai'); exit;
+        // Redirect successful saves to the employee dashboard with an explicit GET (Post/Redirect/Get).
+        header('Location: ' . BASE_URL . '/dashboard-pegawai', true, 303); exit;
     }
 
     public static function download($pdo) {

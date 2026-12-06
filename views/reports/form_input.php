@@ -279,7 +279,7 @@ $rules = ReportController::getRules($kategori, $sub);
             <button type="submit" name="action" value="draft" class="btn-draft" formnovalidate>💾 Simpan ke Draft (Bisa Dilanjutkan Nanti)</button>
         </form>
 
-        <a href="<?= BASE_URL ?>/pegawai-input" class="back-link">&larr; Kembali ke Pilihan Kategori</a>
+        <a href="<?= BASE_URL ?>/dashboard-pegawai" class="back-link">&larr; Kembali ke Dashboard</a>
     </div>
 <script>
 document.addEventListener('click', function(event) {

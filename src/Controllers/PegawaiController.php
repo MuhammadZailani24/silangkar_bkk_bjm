@@ -13,25 +13,126 @@ class PegawaiController {
         }
     }
 
+    private const DRAFT_ACTIVITY_PAGE_SIZE = 15;
+
+    private static function draftActivityItems(array $drafts): array {
+        return array_map(static function ($draft) {
+            $category = (string)$draft->kategori_laporan;
+            if (!in_array(strtoupper($category), ['GENDEC', 'OMKABA'], true)) {
+                $sub = ['Dalam Kota'=>'NON RPL', 'Luar Kota'=>'RPL'][$draft->sub_kategori ?? ''] ?? '';
+                if ($sub !== '') $category .= ' — ' . $sub;
+            }
+            $owner = (string)($draft->nama_pembuat_awal ?? $draft->nama_pembuat ?? 'Pegawai');
+            $action = strtolower((string)$draft->role) === 'admin' ? ' membuat draft penugasan ' : ' membuat draft ';
+            return [
+                'id'=>(int)$draft->id_report,
+                'title'=>$owner . $action . $category,
+                'detail'=>($draft->nama_kapal ?: '(Nama Kapal Belum Diisi)') . ' • Terakhir disimpan: ' . ($draft->waktu_upload ?? '-'),
+                'url'=>BASE_URL . '/pegawai-draft?id_draft=' . (int)$draft->id_report,
+            ];
+        }, $drafts);
+    }
+
+    private static function draftQuery(bool $allowSelection = false): ?array {
+        $rawKeyword = $_GET['q'] ?? '';
+        $rawPage = $_GET['page'] ?? '1';
+        if (!is_string($rawKeyword) || !is_string($rawPage)) return null;
+        $selectedDraftId = null;
+        if ($allowSelection && array_key_exists('id_draft', $_GET)) {
+            $rawId = $_GET['id_draft'];
+            if (!is_string($rawId) || !preg_match('/^[1-9][0-9]*$/D', $rawId)) return null;
+            $selectedDraftId = filter_var($rawId, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+            if ($selectedDraftId === false) return null;
+        }
+        return [
+            mb_substr(trim($rawKeyword), 0, 120, 'UTF-8'),
+            filter_var($rawPage, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) ?: 1,
+            $selectedDraftId
+        ];
+    }
+
     public static function home($pdo) {
+        if (($_GET['fragment'] ?? '') === '1') { self::draftFragment($pdo, false); return; }
         self::checkRole();
         $isDraftPage = false;
-        $draftKeyword = '';
-        $draftData = Report::getDraftPageByWilayah($pdo, (int)($_SESSION['id_wilayah'] ?? 0), '', 1, 3);
+        $query = self::draftQuery();
+        if ($query === null) { http_response_code(400); exit('Parameter pencarian draft tidak valid.'); }
+        [$draftKeyword, $page] = $query;
+        $draftData = Report::getDraftPageByWilayah($pdo, (int)($_SESSION['id_wilayah'] ?? 0), $draftKeyword, $page, self::DRAFT_ACTIVITY_PAGE_SIZE);
+        $draftActivityItems = self::draftActivityItems($draftData['items']);
         require_once __DIR__ . '/../../views/dashboard/pegawai_home.php';
     }
 
+    public static function draftActivity($pdo) {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SESSION['role'] ?? '') !== 'pegawai' || empty($_SESSION['id_user'])) {
+            http_response_code(403); echo json_encode(['error'=>'Akses ditolak.']); return;
+        }
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+            http_response_code(405); header('Allow: GET'); echo json_encode(['error'=>'Gunakan metode GET.']); return;
+        }
+        $query = self::draftQuery();
+        if ($query === null) {
+            http_response_code(400); echo json_encode(['error'=>'Parameter pencarian tidak valid.']); return;
+        }
+        [$keyword, $page] = $query;
+        try {
+            $data = Report::getDraftPageByWilayah($pdo, (int)($_SESSION['id_wilayah'] ?? 0), $keyword, $page, self::DRAFT_ACTIVITY_PAGE_SIZE);
+            echo json_encode([
+                'items'=>$page > $data['pages'] ? [] : self::draftActivityItems($data['items']),
+                'page'=>$page, 'has_more'=>$page < $data['pages'], 'total'=>$data['total']
+            ], JSON_INVALID_UTF8_SUBSTITUTE);
+        } catch (Throwable $e) {
+            error_log('[SILANGKAR] Draft activity: ' . $e->getMessage());
+            http_response_code(500); echo json_encode(['error'=>'Aktivitas belum dapat dimuat.']);
+        }
+    }
+
+    private static function draftFragment($pdo, bool $isDraftPage): void {
+        // The AJAX response must contain only JSON; warnings are logged, not leaked to the browser.
+        ini_set('display_errors', '0');
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        if (($_SESSION['role'] ?? '') !== 'pegawai' || empty($_SESSION['id_user'])) {
+            http_response_code(403); echo json_encode(['error'=>'Akses ditolak.']); return;
+        }
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+            http_response_code(405); header('Allow: GET'); echo json_encode(['error'=>'Gunakan metode GET.']); return;
+        }
+        $query = self::draftQuery($isDraftPage);
+        if ($query === null) {
+            http_response_code(400); echo json_encode(['error'=>'Parameter pencarian draft tidak valid.']); return;
+        }
+        [$draftKeyword, $page, $selectedDraftId] = $query;
+        $level = ob_get_level();
+        ob_start();
+        try {
+            $draftData = Report::getDraftPageByWilayah($pdo, (int)($_SESSION['id_wilayah'] ?? 0), $draftKeyword, $page, $isDraftPage ? 12 : self::DRAFT_ACTIVITY_PAGE_SIZE, $selectedDraftId);
+            if (!$isDraftPage) $draftActivityItems = self::draftActivityItems($draftData['items']);
+            require __DIR__ . '/../../views/dashboard/pegawai_draft_results.php';
+            $html = ob_get_clean();
+            echo json_encode([
+                'html'=>$html, 'total'=>$draftData['total'], 'page'=>$draftData['page'],
+                'has_more'=>$draftData['page'] < $draftData['pages'],
+                'keyword'=>$draftKeyword,
+                'count_label'=>number_format($draftData['total'], 0, ',', '.') . ($draftKeyword !== '' ? ' hasil' : ' draft')
+            ], JSON_INVALID_UTF8_SUBSTITUTE);
+        } catch (Throwable $e) {
+            while (ob_get_level() > $level) ob_end_clean();
+            error_log('[SILANGKAR] Draft live search: ' . $e->getMessage());
+            http_response_code(500); echo json_encode(['error'=>'Pencarian belum dapat dimuat.']);
+        }
+    }
+
     public static function drafts($pdo) {
+        if (($_GET['fragment'] ?? '') === '1') { self::draftFragment($pdo, true); return; }
         self::checkRole();
         $isDraftPage = true;
-        $rawKeyword = $_GET['q'] ?? '';
-        $rawPage = $_GET['page'] ?? '1';
-        if (!is_string($rawKeyword) || !is_string($rawPage)) {
-            http_response_code(400); exit('Parameter pencarian draft tidak valid.');
-        }
-        $draftKeyword = mb_substr(trim($rawKeyword), 0, 120, 'UTF-8');
-        $page = filter_var($rawPage, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) ?: 1;
-        $draftData = Report::getDraftPageByWilayah($pdo, (int)($_SESSION['id_wilayah'] ?? 0), $draftKeyword, $page, 12);
+        $query = self::draftQuery($isDraftPage);
+        if ($query === null) { http_response_code(400); exit('Parameter pencarian draft tidak valid.'); }
+        [$draftKeyword, $page, $selectedDraftId] = $query;
+        $draftData = Report::getDraftPageByWilayah($pdo, (int)($_SESSION['id_wilayah'] ?? 0), $draftKeyword, $page, 12, $selectedDraftId);
         require_once __DIR__ . '/../../views/dashboard/pegawai_home.php';
     }
 

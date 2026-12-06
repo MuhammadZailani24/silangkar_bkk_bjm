@@ -232,6 +232,10 @@ switch ($route) {
         PegawaiController::drafts($pdo);
         break;
 
+    case 'pegawai-draft-activity':
+        PegawaiController::draftActivity($pdo);
+        break;
+
     case 'pegawai-input':
         if (!isset($_SESSION['role']) || strtolower($_SESSION['role']) !== 'pegawai') {
             header("Location: " . BASE_URL . "/login");

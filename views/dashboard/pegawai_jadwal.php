@@ -504,6 +504,10 @@ if (!empty($jadwalList)) {
                     <span class="nav-icon">📤</span>
                     <span class="nav-text">Input Laporan</span>
                 </a>
+                <a href="<?= BASE_URL ?>/pegawai-draft">
+                    <span class="nav-icon">📝</span>
+                    <span class="nav-text">Daftar Draft</span>
+                </a>
                 <a href="<?= BASE_URL ?>/pegawai-history">
                     <span class="nav-icon">📋</span>
                     <span class="nav-text">Riwayat Upload</span>

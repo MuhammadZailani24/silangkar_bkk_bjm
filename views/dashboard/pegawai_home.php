@@ -8,23 +8,28 @@ require_once __DIR__ . '/../../src/Models/Report.php';
 global $pdo;
 
 $notifications = [];
-if (isset($pdo) && isset($_SESSION['id_user'])) {
+if (!$isDraftPage && isset($pdo) && isset($_SESSION['id_user'])) {
     $stmtNotif = $pdo->prepare("SELECT * FROM notifications WHERE id_user = ? AND status = 'unread' ORDER BY waktu DESC");
     $stmtNotif->execute([$_SESSION['id_user']]);
     $notifications = $stmtNotif->fetchAll();
 }
 
-$wilayah_drafts = [];
-if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
-    $wilayah_drafts = Report::getDraftsByWilayah($pdo, $_SESSION['id_wilayah']);
-}
+$wilayah_drafts = $draftData['items'];
+$draftTotal = $draftData['total'];
+$draftPage = $draftData['page'];
+$draftPages = $draftData['pages'];
+$draftPerPage = $draftData['per_page'];
+$draftUrl = function (int $page) use ($draftKeyword): string {
+    return BASE_URL . '/pegawai-draft?' . http_build_query(['q'=>$draftKeyword,'page'=>$page]);
+};
+$h = static function ($value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); };
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Panel Pegawai - SILANGKAR</title>
+    <title><?= $isDraftPage ? "Daftar Draft" : "Panel Pegawai" ?> - SILANGKAR</title>
     <link rel="icon" type="image/png" href="<?= BASE_URL ?>/assets/img/ikon_web.jpeg">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
@@ -522,6 +527,31 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
         body.dark-mode .draft-card-item { background-color: #1e293b !important; border-color: #334155 !important; }
         body.dark-mode .draft-card-item h4 { color: #f1f5f9 !important; }
         body.dark-mode .draft-card-item div[style*="dashed"] { background: #0f172a !important; border-color: #334155 !important; color: #94a3b8 !important; }
+    
+        .draft-panel { background:#fffbeb; border:1px solid #fde4a1; border-left:5px solid #f59e0b; border-radius:20px; padding:22px; margin:0 0 26px; box-shadow:var(--shadow-card); }
+        .draft-panel-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:16px; }
+        .draft-panel-head h3 { color:#92400e; margin:0 0 5px; font-size:18px; font-weight:800; }
+        .draft-panel-head p { margin:0; font-size:13px; color:#854d0e; line-height:1.5; }
+        .draft-count { background:#fef3c7; color:#92400e; border:1px solid #fcd34d; padding:7px 12px; border-radius:10px; white-space:nowrap; font-weight:800; font-size:13px; }
+        .draft-search { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+        .draft-search input { flex:1 1 250px; width:0; min-width:0; padding:11px 13px; border:1px solid #e7c47a; border-radius:10px; background:white; font:inherit; font-size:13px; color:#1e293b; }
+        .draft-search button, .draft-secondary, .draft-pagination a, .draft-current { display:inline-flex; justify-content:center; align-items:center; padding:10px 12px; border-radius:10px; font-weight:700; font-size:12px; text-decoration:none; cursor:pointer; white-space:nowrap; }
+        .draft-search button { border:1px solid #b45309; background:#b45309; color:white; font-family:inherit; }
+        .draft-secondary, .draft-pagination a { background:white; color:#92400e; border:1px solid #e7c47a; }
+        .draft-secondary:hover, .draft-pagination a:hover { background:#fef3c7; }
+        .draft-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:14px; }
+        .draft-card-item { min-width:0; overflow-wrap:anywhere; }
+        .draft-list-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-top:16px; color:#854d0e; font-size:12px; }
+        .draft-pagination { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
+        .draft-current { background:#b45309; color:white; border:1px solid #b45309; cursor:default; }
+        .draft-empty { border:1px dashed #e7c47a; background:#fffdf6; color:#854d0e; padding:18px; border-radius:12px; text-align:center; font-size:13px; }
+        .draft-back { display:inline-block; margin-top:16px; font-weight:700; color:#047857; font-size:13px; }
+        .draft-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+        body.dark-mode .draft-panel { background:#243045; border-color:#6c552c; border-left-color:#f59e0b; }
+        body.dark-mode .draft-panel-head h3, body.dark-mode .draft-panel-head p, body.dark-mode .draft-list-footer { color:#fde68a; }
+        body.dark-mode .draft-search input, body.dark-mode .draft-secondary, body.dark-mode .draft-pagination a, body.dark-mode .draft-empty { background:#1e293b; color:#fef3c7; border-color:#80643a; }
+        body.dark-mode .draft-back { color:#6ee7b7; }
+        @media(max-width:600px) { .draft-panel { padding:14px; } .draft-search input { flex:1 1 100%; width:100%; } .draft-search button,.draft-search .draft-secondary { flex:1; } .draft-panel-head { flex-wrap:wrap; } }
     </style>
 </head>
 <body>
@@ -546,13 +576,16 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
             </div>
 
             <div class="sidebar-menu">
-                <a href="<?= BASE_URL ?>/dashboard-pegawai" class="active">
+                <a href="<?= BASE_URL ?>/dashboard-pegawai"<?= !$isDraftPage ? ' class="active"' : '' ?>>
                     <span class="nav-icon">🏠</span>
                     <span class="nav-text">Beranda Pegawai</span>
                 </a>
                 <a href="<?= BASE_URL ?>/pegawai-input">
                     <span class="nav-icon">📤</span>
                     <span class="nav-text">Input Laporan</span>
+                </a>
+                <a href="<?= BASE_URL ?>/pegawai-draft"<?= $isDraftPage ? ' class="active"' : '' ?>>
+                    <span class="nav-icon">📝</span><span class="nav-text">Daftar Draft</span>
                 </a>
                 <a href="<?= BASE_URL ?>/pegawai-history">
                     <span class="nav-icon">📋</span>
@@ -580,7 +613,7 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
             <div class="top-header-left">
                 <button class="mobile-toggle-btn" onclick="toggleSidebar()">☰ Menu</button>
                 <div class="top-header">
-                    <h1>Dashboard Pegawai</h1>
+                    <h1><?= $isDraftPage ? "Daftar Draft Laporan" : "Dashboard Pegawai" ?></h1>
                     <p>Wilayah Kerja: <strong><?= htmlspecialchars($_SESSION['nama_wilayah'] ?? '-') ?></strong></p>
                 </div>
             </div>
@@ -610,28 +643,40 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
         <?php endif; ?>
 
         <!-- KOTAK DRAFT KOLABORASI TIM WILKER -->
-        <?php if (count($wilayah_drafts) > 0): ?>
-        <div style="background: #fffbeb; border-left: 5px solid #f59e0b; padding: 20px; border-radius: 12px; margin-bottom: 30px; box-shadow: 0 4px 15px rgba(0,0,0,0.04);">
-            <h3 style="color: #b45309; margin-top: 0; display: flex; align-items: center; gap: 8px; font-size: 18px;">
-                📝 Draft Laporan Wilayah Kerja Anda
-            </h3>
-            <p style="color: #92400e; font-size: 14px; margin-bottom: 15px;">Daftar ini berisi laporan belum selesai atau penugasan dari Admin untuk <strong>Wilayah <?= htmlspecialchars($_SESSION['nama_wilayah'] ?? '-') ?></strong>. Siapapun di tim ini dapat melanjutkannya:</p>
-            
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px;">
+        <section class="draft-panel" aria-labelledby="draft-heading">
+            <div class="draft-panel-head">
+                <div>
+                    <h3 id="draft-heading">📝 <?= $isDraftPage ? 'Seluruh Draft Wilayah Kerja' : 'Draft Terbaru Wilayah Kerja' ?></h3>
+                    <p><?= $isDraftPage ? 'Cari dan lanjutkan draft di wilayah kerja Anda.' : 'Tiga draft terakhir disimpan. Semua draft lainnya tetap tersedia.' ?></p>
+                </div>
+                <span class="draft-count"><?= number_format($draftTotal, 0, ',', '.') ?> <?= $draftKeyword !== '' ? 'hasil' : 'draft' ?></span>
+            </div>
+            <form class="draft-search" action="<?= $h(BASE_URL . '/pegawai-draft') ?>" method="get" role="search">
+                <label class="draft-sr-only" for="draft-q">Cari draft laporan</label>
+                <input type="search" id="draft-q" name="q" maxlength="120" value="<?= $h($draftKeyword) ?>" placeholder="Cari kapal, kategori, petugas, atau tanggal...">
+                <button type="submit">🔍 Cari Draft</button>
+                <?php if ($isDraftPage && $draftKeyword !== ''): ?><a class="draft-secondary" href="<?= $h(BASE_URL . '/pegawai-draft') ?>">Reset</a><?php endif; ?>
+                <?php if (!$isDraftPage): ?><a class="draft-secondary" href="<?= $h(BASE_URL . '/pegawai-draft') ?>">Lihat Semua Draft →</a><?php endif; ?>
+            </form>
+            <?php if (empty($wilayah_drafts)): ?>
+                <div class="draft-empty"><?= $draftKeyword !== '' ? 'Tidak ada draft yang cocok. Coba kata kunci lain.' : 'Belum ada draft laporan di wilayah kerja Anda.' ?></div>
+            <?php else: ?>
+            <div class="draft-grid">
                 <?php foreach($wilayah_drafts as $draft): ?>
                 <div class="draft-card-item" style="background: white; border: 1px solid #fde68a; padding: 18px; border-radius: 8px; position: relative;">
-                    <span style="background: #fef3c7; color: #d97706; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: bold;"><?= htmlspecialchars($draft->kategori_laporan) ?> - <?= htmlspecialchars($draft->sub_kategori) ?></span>
+                    <span style="background: #fef3c7; color: #d97706; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: bold;"><?= $h($draft->kategori_laporan) ?> - <?= $h($draft->sub_kategori ?? '-') ?></span>
                     
-                    <h4 style="margin: 12px 0 5px 0; color: #1e293b; font-size: 16px;"><?= htmlspecialchars($draft->nama_kapal ?: '(Nama Kapal Belum Diisi)') ?></h4>
+                    <h4 style="margin: 12px 0 5px 0; color: #1e293b; font-size: 16px;"><?= $h($draft->nama_kapal ?: '(Nama Kapal Belum Diisi)') ?></h4>
                     
                     <div style="font-size: 12px; color: #64748b; margin-bottom: 15px; background: #f8fafc; padding: 8px; border-radius: 6px; border: 1px dashed #cbd5e1;">
-                        <span style="display:block; margin-bottom: 4px;">👤 <strong>Dibuat oleh:</strong> <?= htmlspecialchars($draft->nama_pembuat_awal ?? $draft->nama_pembuat) ?> 
+                        <span style="display:block; margin-bottom: 4px;">👤 <strong>Dibuat oleh:</strong> <?= $h($draft->nama_pembuat_awal ?? $draft->nama_pembuat) ?> 
                         <?php if(strtolower($draft->role) === 'admin'): ?><span style="background: #ef4444; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; margin-left: 5px;">Admin</span><?php endif; ?>
                         </span>
                         <?php if (!empty($draft->petugas_pembantu)): ?>
-                        <span style="display:block; margin-bottom: 4px;">🤝 <strong>Dibantu oleh:</strong> <?= htmlspecialchars($draft->petugas_pembantu) ?></span>
+                        <span style="display:block; margin-bottom: 4px;">🤝 <strong>Dibantu oleh:</strong> <?= $h($draft->petugas_pembantu) ?></span>
                         <?php endif; ?>
-                        <span style="display:block;">⏰ Terakhir Simpan: <?= htmlspecialchars($draft->waktu_upload) ?></span>
+                        <span style="display:block; margin-bottom: 4px;">📅 Tanggal Pemeriksaan: <?= $h($draft->tanggal_pemeriksaan ?? '-') ?></span>
+                        <span style="display:block;">⏰ Terakhir Simpan: <?= $h($draft->waktu_upload) ?></span>
                     </div>
                     
                     <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
@@ -645,9 +690,28 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
                 </div>
                 <?php endforeach; ?>
             </div>
-        </div>
-        <?php endif; ?>
+            <div class="draft-list-footer">
+                <span>Menampilkan <?= ($draftPage - 1) * $draftPerPage + 1 ?>–<?= ($draftPage - 1) * $draftPerPage + count($wilayah_drafts) ?> dari <?= number_format($draftTotal, 0, ',', '.') ?> draft</span>
+                <?php if (!$isDraftPage && $draftTotal > count($wilayah_drafts)): ?>
+                    <a class="draft-secondary" href="<?= $h(BASE_URL . '/pegawai-draft') ?>">Lihat <?= number_format($draftTotal, 0, ',', '.') ?> draft →</a>
+                <?php elseif ($isDraftPage && $draftPages > 1): ?>
+                    <nav class="draft-pagination" aria-label="Halaman draft">
+                        <?php if ($draftPage > 1): ?><a href="<?= $h($draftUrl($draftPage - 1)) ?>">← Sebelumnya</a><?php endif; ?>
+                        <?php $pageNumbers = array_unique(array_merge([1], range(max(1,$draftPage-1),min($draftPages,$draftPage+1)),[$draftPages])); sort($pageNumbers); $previous=0; ?>
+                        <?php foreach ($pageNumbers as $number): ?>
+                            <?php if ($previous && $number > $previous + 1): ?><span>…</span><?php endif; ?>
+                            <?php if ($number === $draftPage): ?><span class="draft-current" aria-current="page"><?= $number ?></span><?php else: ?><a href="<?= $h($draftUrl($number)) ?>"><?= $number ?></a><?php endif; ?>
+                            <?php $previous = $number; ?>
+                        <?php endforeach; ?>
+                        <?php if ($draftPage < $draftPages): ?><a href="<?= $h($draftUrl($draftPage + 1)) ?>">Berikutnya →</a><?php endif; ?>
+                    </nav>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
+            <?php if ($isDraftPage): ?><a class="draft-back" href="<?= $h(BASE_URL . '/dashboard-pegawai') ?>">← Kembali ke beranda</a><?php endif; ?>
+        </section>
 
+        <?php if (!$isDraftPage): ?>
         <h3 class="section-title">Menu Utama Pegawai (Aksi Cepat)</h3>
         <div class="grid-container">
             <a href="<?= BASE_URL ?>/pegawai-input" class="card-modul" style="border-top-color: #0d9488; --hover-bg: #f0fdfa;">
@@ -676,6 +740,7 @@ if (isset($pdo) && isset($_SESSION['id_wilayah'])) {
                 <span>🌐 <strong>Sistem:</strong> SILANGKAR Terintegrasi Digital</span>
             </div>
         </div>
+        <?php endif; ?>
     </div>
 
     <script>

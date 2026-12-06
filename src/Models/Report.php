@@ -348,6 +348,47 @@ class Report {
         return $result;
     }
 
+    // Count and fetch only the requested page. Never load hundreds of draft cards on the home page.
+    public static function getDraftPageByWilayah($pdo, int $idWilayah, string $keyword = '', int $page = 1, int $perPage = 12): array {
+        $perPage = max(1, min(50, $perPage));
+        if ($idWilayah <= 0) return ['items'=>[], 'total'=>0, 'page'=>1, 'pages'=>1, 'per_page'=>$perPage];
+        self::ensureContributorsColumn($pdo);
+        $where = "rm.id_wilayah = ? AND rm.status = 'draft'";
+        $params = [$idWilayah];
+        if ($keyword !== '') {
+            // Treat percent/underscore as ordinary characters; prepared statements protect the query.
+            $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $keyword) . '%';
+            $fields = ["rm.nama_kapal", "rm.kategori_laporan", "rm.sub_kategori", "u.nama_lengkap", "rm.petugas_pembantu",
+                "CAST(rm.tanggal_pemeriksaan AS CHAR)", "DATE_FORMAT(rm.tanggal_pemeriksaan, '%d-%m-%Y')",
+                "CAST(rm.waktu_upload AS CHAR)", "CASE rm.sub_kategori WHEN 'Dalam Kota' THEN 'NON RPL' WHEN 'Luar Kota' THEN 'RPL' ELSE 'Khusus' END"];
+            $conditions = [];
+            foreach ($fields as $field) { $conditions[] = "$field LIKE ? ESCAPE '!'"; $params[] = $pattern; }
+            $conditions[] = "EXISTS (SELECT 1 FROM report_contributors c LEFT JOIN users cu ON cu.id_user=c.id_user
+                WHERE c.id_report=rm.id_report AND (cu.nama_lengkap LIKE ? ESCAPE '!' OR c.nama_snapshot LIKE ? ESCAPE '!'))";
+            $params[] = $pattern; $params[] = $pattern;
+            $conditions[] = "EXISTS (SELECT 1 FROM user_activity_logs l LEFT JOIN users lu ON lu.id_user=l.id_user
+                WHERE l.id_report=rm.id_report AND (lu.role IS NULL OR LOWER(lu.role)='pegawai')
+                AND l.aksi IN ('BUAT_FOLDER','UBAH_FOLDER','UPLOAD_LAPORAN','GANTI_FILE','HAPUS_FILE')
+                AND (lu.nama_lengkap LIKE ? ESCAPE '!' OR l.nama_user LIKE ? ESCAPE '!'))";
+            $params[] = $pattern; $params[] = $pattern;
+            $where .= ' AND (' . implode(' OR ', $conditions) . ')';
+        }
+        $from = " FROM reports_master rm JOIN users u ON rm.id_user=u.id_user WHERE $where";
+        $count = $pdo->prepare('SELECT COUNT(*)' . $from);
+        $count->execute($params);
+        $total = (int)$count->fetchColumn();
+        $pages = max(1, (int)ceil($total / $perPage));
+        $page = max(1, min($pages, $page));
+        $stmt = $pdo->prepare("SELECT rm.*, u.nama_lengkap AS nama_pembuat, u.role" . $from .
+            " ORDER BY rm.waktu_upload DESC, rm.id_report DESC LIMIT ? OFFSET ?");
+        foreach ($params as $i => $value) $stmt->bindValue($i + 1, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        $stmt->bindValue(count($params) + 1, $perPage, PDO::PARAM_INT);
+        $stmt->bindValue(count($params) + 2, ($page - 1) * $perPage, PDO::PARAM_INT);
+        $stmt->execute();
+        return ['items'=>self::attachContributorsInfo($pdo, $stmt->fetchAll(PDO::FETCH_OBJ)), 'total'=>$total,
+            'page'=>$page, 'pages'=>$pages, 'per_page'=>$perPage];
+    }
+
     public static function getDraftsByWilayah($pdo, $id_wilayah) {
         self::ensureContributorsColumn($pdo);
         $stmt = $pdo->prepare("SELECT rm.*, u.nama_lengkap AS nama_pembuat, u.role 

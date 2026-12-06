@@ -15,6 +15,23 @@ class PegawaiController {
 
     public static function home($pdo) {
         self::checkRole();
+        $isDraftPage = false;
+        $draftKeyword = '';
+        $draftData = Report::getDraftPageByWilayah($pdo, (int)($_SESSION['id_wilayah'] ?? 0), '', 1, 3);
+        require_once __DIR__ . '/../../views/dashboard/pegawai_home.php';
+    }
+
+    public static function drafts($pdo) {
+        self::checkRole();
+        $isDraftPage = true;
+        $rawKeyword = $_GET['q'] ?? '';
+        $rawPage = $_GET['page'] ?? '1';
+        if (!is_string($rawKeyword) || !is_string($rawPage)) {
+            http_response_code(400); exit('Parameter pencarian draft tidak valid.');
+        }
+        $draftKeyword = mb_substr(trim($rawKeyword), 0, 120, 'UTF-8');
+        $page = filter_var($rawPage, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) ?: 1;
+        $draftData = Report::getDraftPageByWilayah($pdo, (int)($_SESSION['id_wilayah'] ?? 0), $draftKeyword, $page, 12);
         require_once __DIR__ . '/../../views/dashboard/pegawai_home.php';
     }
 

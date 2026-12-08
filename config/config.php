@@ -20,7 +20,7 @@ catch (Throwable $e) {
     http_response_code(503); exit('Struktur database belum siap. Minta administrator memeriksa auto patch.');
 }
 if (!empty($_SESSION['id_user'])) {
-    $stmt = $pdo->prepare("SELECT u.session_token, u.role, u.id_wilayah, u.nama_lengkap, u.username, w.nama_wilayah FROM users u LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah WHERE u.id_user = ?");
+    $stmt = $pdo->prepare("SELECT u.session_token, u.role, u.id_wilayah, u.nama_lengkap, u.username, w.nama_wilayah FROM users u LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah WHERE u.id_user = ? AND u.deleted_at IS NULL");
     $stmt->execute([$_SESSION['id_user']]);
     $account = $stmt->fetch();
     if (!$account || empty($account->session_token) || empty($_SESSION['session_token']) || !hash_equals($account->session_token, $_SESSION['session_token'])) {

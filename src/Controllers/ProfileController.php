@@ -47,10 +47,10 @@ class ProfileController {
 
             if (!empty($password)) {
                 $hashed_password = password_hash($password, PASSWORD_DEFAULT);
-                $stmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, email = ?, no_hp = ?, password = ? WHERE id_user = ?");
+                $stmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, email = ?, no_hp = ?, password = ? WHERE id_user = ? AND deleted_at IS NULL");
                 $result = $stmt->execute([$nama_lengkap, $email, $no_hp, $hashed_password, $id_user]);
             } else {
-                $stmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, email = ?, no_hp = ? WHERE id_user = ?");
+                $stmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, email = ?, no_hp = ? WHERE id_user = ? AND deleted_at IS NULL");
                 $result = $stmt->execute([$nama_lengkap, $email, $no_hp, $id_user]);
             }
 

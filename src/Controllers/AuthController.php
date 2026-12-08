@@ -61,7 +61,7 @@ class AuthController {
             $username = trim($_POST['username']);
             $password = $_POST['password'];
 
-            $stmt = $pdo->prepare("SELECT u.*, w.nama_wilayah FROM users u LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah WHERE u.username = ?");
+            $stmt = $pdo->prepare("SELECT u.*, w.nama_wilayah FROM users u LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah WHERE u.username = ? AND u.deleted_at IS NULL");
             $stmt->execute([$username]);
             $user = $stmt->fetch();
 
@@ -73,8 +73,12 @@ class AuthController {
 
                 // 2. Simpan token ke database untuk user ini
                 // Pastikan kolom 'session_token' sudah Anda buat di tabel 'users'
-                $update_token = $pdo->prepare("UPDATE users SET session_token = ? WHERE id_user = ?");
+                $update_token = $pdo->prepare("UPDATE users SET session_token = ? WHERE id_user = ? AND deleted_at IS NULL");
                 $update_token->execute([$session_token, $user->id_user]);
+                if ($update_token->rowCount() !== 1) {
+                    $_SESSION['error'] = 'Username atau password salah!';
+                    header('Location: ' . BASE_URL . '/login'); exit;
+                }
                 // -------------------------------
 
                 $_SESSION['id_user'] = $user->id_user;

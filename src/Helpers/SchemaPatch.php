@@ -20,6 +20,7 @@ final class SchemaPatch {
     public static function ensure($pdo): void {
         $columns = [
             ['users', 'session_token', 'VARCHAR(64) NULL'],
+            ['users', 'deleted_at', 'DATETIME NULL DEFAULT NULL'],
             ['reports_master', 'petugas_pembantu', 'TEXT NULL'],
             ['reports_master', 'is_penugasan', 'TINYINT(1) NOT NULL DEFAULT 0'],
         ];

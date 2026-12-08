@@ -640,6 +640,7 @@ class AdminController {
                 SELECT u.id_user, u.nama_lengkap, u.username, u.role, w.nama_wilayah 
                 FROM users u 
                 LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah 
+                WHERE u.deleted_at IS NULL
                 ORDER BY u.id_user ASC
             ");
             $allUsers = $stmtAllUsers->fetchAll(PDO::FETCH_OBJ);
@@ -800,7 +801,7 @@ class AdminController {
         });
 
         try {
-            $stmtUserCount = $pdo->query("SELECT COUNT(*) FROM users WHERE LOWER(role) = 'pegawai'");
+            $stmtUserCount = $pdo->query("SELECT COUNT(*) FROM users WHERE LOWER(role) = 'pegawai' AND deleted_at IS NULL");
             $globalSummary['total_pegawai'] = (int)$stmtUserCount->fetchColumn();
 
             $stmtDraftCount = $pdo->prepare("SELECT COUNT(*) FROM reports_master WHERE status = 'draft' AND YEAR(waktu_upload) = ?");
@@ -915,7 +916,7 @@ class AdminController {
             header("Location: " . BASE_URL . "/login");
             exit;
         }
-        $stmt = $pdo->query("SELECT u.*, w.nama_wilayah FROM users u LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah ORDER BY u.id_user DESC");
+        $stmt = $pdo->query("SELECT u.*, w.nama_wilayah FROM users u LEFT JOIN wilayah_kerja w ON u.id_wilayah = w.id_wilayah WHERE u.deleted_at IS NULL ORDER BY u.id_user DESC");
         $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
         require_once __DIR__ . '/../../views/admin/manage_users.php';
     }
@@ -926,7 +927,7 @@ class AdminController {
             exit;
         }
         $id_user = isset($_GET['id']) ? intval($_GET['id']) : 0;
-        $stmt = $pdo->prepare("SELECT * FROM users WHERE id_user = ?");
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE id_user = ? AND deleted_at IS NULL");
         $stmt->execute([$id_user]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$user) {
@@ -953,13 +954,21 @@ class AdminController {
                 header('Location: ' . BASE_URL . '/admin-edit-user?id=' . $id_user); exit;
             }
 
+            if (!User::getById($pdo, $id_user)) {
+                $_SESSION['error'] = 'Akun tidak ditemukan atau sudah dihapus.';
+                header('Location: ' . BASE_URL . '/admin-users'); exit;
+            }
             if (!empty($password)) {
                 $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
-                $stmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, username = ?, id_wilayah = ?, role = ?, password = ?, session_token = NULL WHERE id_user = ?");
+                $stmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, username = ?, id_wilayah = ?, role = ?, password = ?, session_token = NULL WHERE id_user = ? AND deleted_at IS NULL");
                 $stmt->execute([$nama_lengkap, $username, $id_wilayah, $role, $hashedPassword, $id_user]);
             } else {
-                $stmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, username = ?, id_wilayah = ?, role = ? WHERE id_user = ?");
+                $stmt = $pdo->prepare("UPDATE users SET nama_lengkap = ?, username = ?, id_wilayah = ?, role = ? WHERE id_user = ? AND deleted_at IS NULL");
                 $stmt->execute([$nama_lengkap, $username, $id_wilayah, $role, $id_user]);
+            }
+            if (!User::getById($pdo, $id_user)) {
+                $_SESSION['error'] = 'Akun tidak ditemukan atau sudah dihapus.';
+                header('Location: ' . BASE_URL . '/admin-users'); exit;
             }
             $_SESSION['success'] = "Data user berhasil diperbarui!";
             header("Location: " . BASE_URL . "/admin-users");
@@ -972,22 +981,30 @@ class AdminController {
             header("Location: " . BASE_URL . "/login");
             exit;
         }
-        $id_user = isset($_GET['id']) ? intval($_GET['id']) : 0;
+        $rawId = $_GET['id'] ?? '';
+        $id_user = is_string($rawId) ? filter_var($rawId, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) : false;
+        if ($id_user === false) {
+            $_SESSION['error'] = 'ID akun tidak valid.';
+            header('Location: ' . BASE_URL . '/admin-users'); exit;
+        }
         if ($id_user == $_SESSION['id_user']) {
             $_SESSION['error'] = "Anda tidak dapat menghapus akun Anda sendiri yang sedang aktif!";
             header("Location: " . BASE_URL . "/admin-users");
             exit;
         }
-        $owned = $pdo->prepare("SELECT COUNT(*) FROM reports_master WHERE id_user = ?");
-        $owned->execute([$id_user]);
-        if ((int)$owned->fetchColumn() > 0) {
-            $_SESSION['error'] = 'Akun masih memiliki arsip. Penghapusan dibatalkan agar arsip tidak hilang.';
-            header("Location: " . BASE_URL . "/admin-users");
-            exit;
+        try {
+            $user = User::getById($pdo, $id_user);
+            if (!$user || !User::delete($pdo, $id_user)) {
+                $_SESSION['error'] = 'Akun tidak ditemukan atau sudah dihapus.';
+            } else {
+                $_SESSION['success'] = 'Akun berhasil dihapus. Seluruh laporan, draft, dokumen dan riwayat tetap tersimpan.';
+                Report::logActivity($pdo, (int)$_SESSION['id_user'], 'USER_HAPUS', '-', '',
+                    'Menghapus akun ' . $user->nama_lengkap . ' (ID ' . $id_user . '); arsip dipertahankan.');
+            }
+        } catch (Throwable $e) {
+            error_log('[SILANGKAR] Hapus akun: ' . $e->getMessage());
+            $_SESSION['error'] = 'Gagal menghapus akun. Silakan coba kembali.';
         }
-        $stmt = $pdo->prepare("DELETE FROM users WHERE id_user = ?");
-        $stmt->execute([$id_user]);
-        $_SESSION['success'] = "User berhasil dihapus dari sistem.";
         header("Location: " . BASE_URL . "/admin-users");
         exit;
     }

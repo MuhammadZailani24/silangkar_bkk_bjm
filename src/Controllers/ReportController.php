@@ -259,7 +259,7 @@ class ReportController {
                     $stmtClear = $pdo->prepare("UPDATE notifications SET status = 'read' WHERE id_user = ? AND id_report = ?");
                     $stmtClear->execute([$id_user, $id_report]);
 
-                    $stmtAdmin = $pdo->prepare("SELECT id_user FROM users WHERE role = 'admin' LIMIT 1");
+                    $stmtAdmin = $pdo->prepare("SELECT id_user FROM users WHERE role = 'admin' AND deleted_at IS NULL ORDER BY id_user LIMIT 1");
                     $stmtAdmin->execute();
                     $admin = $stmtAdmin->fetch();
 

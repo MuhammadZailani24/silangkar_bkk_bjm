@@ -480,7 +480,7 @@ if (session_status() === PHP_SESSION_NONE) {
                 <button class="mobile-toggle-btn" onclick="toggleSidebar()">☰ Menu</button>
                 <div class="top-header">
                     <h1>Manajemen User</h1>
-                    <p>Kelola data akun pegawai dan admin SILANGKAR.</p>
+                    <p>Kelola akun aktif. Penghapusan akun menutup akses login, tetapi laporan, draft, dokumen dan riwayat tetap tersimpan.</p>
                 </div>
             </div>
             <button onclick="toggleDarkMode()" id="darkModeBtn" class="btn-dark-mode">🌙 Mode Gelap</button>
@@ -522,7 +522,9 @@ if (session_status() === PHP_SESSION_NONE) {
                                 </td>
                                 <td>
                                    <a href="<?= BASE_URL ?>/admin-edit-user?id=<?= $u['id_user'] ?>" class="btn-edit">Edit</a>
-                                   <a data-post-action="1" href="<?= BASE_URL ?>/admin-delete-user?id=<?= $u['id_user'] ?>" class="btn-delete" onclick="return confirm('Yakin ingin menghapus user ini?')">Hapus</a>
+                                   <?php if ((int)$u['id_user'] !== (int)$_SESSION['id_user']): ?>
+                                   <a data-post-action="1" href="<?= BASE_URL ?>/admin-delete-user?id=<?= $u['id_user'] ?>" class="btn-delete" onclick="return confirm('Hapus akun ini? Akses login akan dicabut. Semua laporan, draft dan dokumen tetap tersimpan.')">Hapus</a>
+                                   <?php endif; ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
